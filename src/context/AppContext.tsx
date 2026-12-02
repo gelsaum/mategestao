@@ -7,6 +7,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import { summarizeCreditAlerts, type CreditAlertSummary } from '../domain/credit';
 import { DEFAULT_APP_SETTINGS } from '../domain/pricing';
 import { dataRepository } from '../services';
 import type { DataRepository } from '../services/repository';
@@ -15,9 +16,11 @@ import type {
   AuthUser,
   CashMovement,
   CreateCashExchangeInput,
+  CreateCreditAccountInput,
   CreateManualCashMovementInput,
   CreatePurchaseOrderInput,
   CreateSaleInput,
+  CreditAccount,
   Product,
   PurchaseOrder,
   Sale,
@@ -39,6 +42,8 @@ interface AppContextValue {
   purchaseOrders: PurchaseOrder[];
   sales: Sale[];
   cashMovements: CashMovement[];
+  creditAccounts: CreditAccount[];
+  creditSummary: CreditAlertSummary;
   toast: ToastMessage | null;
   signIn: (email: string, password: string) => Promise<void>;
   signOut: () => Promise<void>;
@@ -50,6 +55,14 @@ interface AppContextValue {
   submitCashExchange: (input: CreateCashExchangeInput) => Promise<void>;
   submitManualCashMovement: (input: CreateManualCashMovementInput) => Promise<void>;
   removeCashMovement: (movementId: string) => Promise<void>;
+  submitCreditAccount: (input: CreateCreditAccountInput) => Promise<void>;
+  markInstallmentPaid: (
+    installmentId: string,
+    paidDate: string,
+    addToCash?: boolean
+  ) => Promise<void>;
+  revertInstallmentPaid: (installmentId: string) => Promise<void>;
+  removeCreditAccount: (accountId: string) => Promise<void>;
   showToast: (text: string, type?: ToastMessage['type']) => void;
   clearToast: () => void;
 }
@@ -71,6 +84,7 @@ export function AppProvider({ children, repository = dataRepository }: AppProvid
   const [purchaseOrders, setPurchaseOrders] = useState<PurchaseOrder[]>([]);
   const [sales, setSales] = useState<Sale[]>([]);
   const [cashMovements, setCashMovements] = useState<CashMovement[]>([]);
+  const [creditAccounts, setCreditAccounts] = useState<CreditAccount[]>([]);
   const [toast, setToast] = useState<ToastMessage | null>(null);
 
   const showToast = useCallback((text: string, type: ToastMessage['type'] = 'success') => {
@@ -98,6 +112,7 @@ export function AppProvider({ children, repository = dataRepository }: AppProvid
       setPurchaseOrders(bundle.purchaseOrders);
       setSales(bundle.sales);
       setCashMovements(bundle.cashMovements);
+      setCreditAccounts(bundle.creditAccounts);
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Erro ao carregar dados.';
       showToast(message, 'error');
@@ -135,6 +150,7 @@ export function AppProvider({ children, repository = dataRepository }: AppProvid
         setPurchaseOrders([]);
         setSales([]);
         setCashMovements([]);
+        setCreditAccounts([]);
       }
     });
 
@@ -225,6 +241,51 @@ export function AppProvider({ children, repository = dataRepository }: AppProvid
     [repository, refreshData, showToast]
   );
 
+  const submitCreditAccount = useCallback(
+    async (input: CreateCreditAccountInput) => {
+      await repository.createCreditAccount(input);
+      await refreshData();
+      showToast('Parcelamento salvo com alertas de vencimento!');
+    },
+    [repository, refreshData, showToast]
+  );
+
+  const markInstallmentPaid = useCallback(
+    async (installmentId: string, paidDate: string, addToCash: boolean = true) => {
+      await repository.payCreditInstallment(installmentId, paidDate, addToCash);
+      await refreshData();
+      showToast(
+        addToCash
+          ? 'Parcela recebida e lançada no Caixa!'
+          : 'Parcela marcada como paga!'
+      );
+    },
+    [repository, refreshData, showToast]
+  );
+
+  const revertInstallmentPaid = useCallback(
+    async (installmentId: string) => {
+      await repository.unpayCreditInstallment(installmentId);
+      await refreshData();
+      showToast('Pagamento da parcela estornado.', 'info');
+    },
+    [repository, refreshData, showToast]
+  );
+
+  const removeCreditAccount = useCallback(
+    async (accountId: string) => {
+      await repository.deleteCreditAccount(accountId);
+      await refreshData();
+      showToast('Parcelamento excluído.', 'info');
+    },
+    [repository, refreshData, showToast]
+  );
+
+  const creditSummary = useMemo(
+    () => summarizeCreditAlerts(creditAccounts),
+    [creditAccounts]
+  );
+
   const value = useMemo<AppContextValue>(
     () => ({
       repoMode: repository.mode,
@@ -236,6 +297,8 @@ export function AppProvider({ children, repository = dataRepository }: AppProvid
       purchaseOrders,
       sales,
       cashMovements,
+      creditAccounts,
+      creditSummary,
       toast,
       signIn,
       signOut,
@@ -247,6 +310,10 @@ export function AppProvider({ children, repository = dataRepository }: AppProvid
       submitCashExchange,
       submitManualCashMovement,
       removeCashMovement,
+      submitCreditAccount,
+      markInstallmentPaid,
+      revertInstallmentPaid,
+      removeCreditAccount,
       showToast,
       clearToast,
     }),
@@ -260,6 +327,8 @@ export function AppProvider({ children, repository = dataRepository }: AppProvid
       purchaseOrders,
       sales,
       cashMovements,
+      creditAccounts,
+      creditSummary,
       toast,
       signIn,
       signOut,
@@ -271,6 +340,10 @@ export function AppProvider({ children, repository = dataRepository }: AppProvid
       submitCashExchange,
       submitManualCashMovement,
       removeCashMovement,
+      submitCreditAccount,
+      markInstallmentPaid,
+      revertInstallmentPaid,
+      removeCreditAccount,
       showToast,
       clearToast,
     ]

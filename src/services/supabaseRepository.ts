@@ -4,12 +4,16 @@ import type {
   AppDataBundle,
   AppSettings,
   AuthUser,
+  CashCurrency,
   CashMovement,
   CashMovementType,
   CreateCashExchangeInput,
+  CreateCreditAccountInput,
   CreateManualCashMovementInput,
   CreatePurchaseOrderInput,
   CreateSaleInput,
+  CreditAccount,
+  CreditInstallmentStatus,
   PricingMode,
   Product,
   PurchaseOrder,
@@ -114,6 +118,35 @@ interface RawCashMovementRow {
   created_at: string;
 }
 
+interface RawCreditInstallmentRow {
+  id: string;
+  credit_account_id: string;
+  installment_number: number;
+  due_date: string;
+  amount: number | string;
+  status: string;
+  paid_at: string | null;
+  cash_movement_id: string | null;
+}
+
+interface RawCreditAccountRow {
+  id: string;
+  customer_name: string;
+  customer_phone: string | null;
+  description: string;
+  sale_date: string;
+  currency: string;
+  exchange_rate: number | string | null;
+  total_amount: number | string;
+  down_payment: number | string;
+  installments_count: number;
+  alert_days_before: number;
+  total_cost_pyg: number | string;
+  notes: string | null;
+  created_at: string;
+  credit_installments?: RawCreditInstallmentRow[];
+}
+
 export class SupabaseRepository implements DataRepository {
   readonly mode = 'supabase' as const;
   private readonly client: SupabaseClient;
@@ -166,7 +199,7 @@ export class SupabaseRepository implements DataRepository {
   }
 
   async loadAllData(): Promise<AppDataBundle> {
-    const [settingsRes, productsRes, ordersRes, salesRes, cashRes] = await Promise.all([
+    const [settingsRes, productsRes, ordersRes, salesRes, cashRes, creditRes] = await Promise.all([
       this.client.from('app_settings').select('*').eq('id', 1).maybeSingle(),
       this.client.from('products').select('*').order('name', { ascending: true }),
       this.client
@@ -184,6 +217,11 @@ export class SupabaseRepository implements DataRepository {
         .select('*')
         .order('movement_date', { ascending: false })
         .order('created_at', { ascending: false }),
+      this.client
+        .from('credit_accounts')
+        .select('*, credit_installments(*)')
+        .order('sale_date', { ascending: false })
+        .order('created_at', { ascending: false }),
     ]);
 
     if (settingsRes.error) throw new Error(settingsRes.error.message);
@@ -191,6 +229,7 @@ export class SupabaseRepository implements DataRepository {
     if (ordersRes.error) throw new Error(ordersRes.error.message);
     if (salesRes.error) throw new Error(salesRes.error.message);
     if (cashRes.error) throw new Error(cashRes.error.message);
+    if (creditRes.error) throw new Error(creditRes.error.message);
 
     const rawSettings = settingsRes.data as RawSettingsRow | null;
     const settings: AppSettings = rawSettings
@@ -290,7 +329,38 @@ export class SupabaseRepository implements DataRepository {
       })
     );
 
-    return { settings, products, purchaseOrders, sales, cashMovements };
+    const creditAccounts: CreditAccount[] = ((creditRes.data ?? []) as RawCreditAccountRow[]).map(
+      (row) => ({
+        id: row.id,
+        customerName: row.customer_name,
+        customerPhone: row.customer_phone ?? undefined,
+        description: row.description,
+        saleDate: row.sale_date,
+        currency: (row.currency === 'BRL' ? 'BRL' : 'PYG') as CashCurrency,
+        exchangeRate: row.exchange_rate != null ? Number(row.exchange_rate) : null,
+        totalAmount: Number(row.total_amount),
+        downPayment: Number(row.down_payment),
+        installmentsCount: Number(row.installments_count),
+        alertDaysBefore: Number(row.alert_days_before),
+        totalCostPyg: Number(row.total_cost_pyg),
+        notes: row.notes ?? undefined,
+        createdAt: row.created_at,
+        installments: (row.credit_installments ?? [])
+          .map((inst) => ({
+            id: inst.id,
+            creditAccountId: inst.credit_account_id,
+            installmentNumber: Number(inst.installment_number),
+            dueDate: inst.due_date,
+            amount: Number(inst.amount),
+            status: (inst.status === 'paid' ? 'paid' : 'pending') as CreditInstallmentStatus,
+            paidAt: inst.paid_at,
+            cashMovementId: inst.cash_movement_id,
+          }))
+          .sort((a, b) => a.installmentNumber - b.installmentNumber),
+      })
+    );
+
+    return { settings, products, purchaseOrders, sales, cashMovements, creditAccounts };
   }
 
   async updateSettings(settings: AppSettings): Promise<AppSettings> {
@@ -412,6 +482,66 @@ export class SupabaseRepository implements DataRepository {
       .delete()
       .eq('id', movementId)
       .in('movement_type', ['exchange', 'manual_in', 'manual_out']);
+    if (error) {
+      throw new Error(error.message);
+    }
+  }
+
+  async createCreditAccount(input: CreateCreditAccountInput): Promise<void> {
+    const { error } = await this.client.rpc('record_credit_account', {
+      p_customer_name: input.customerName.trim(),
+      p_customer_phone: input.customerPhone ?? null,
+      p_description: input.description.trim(),
+      p_sale_date: input.saleDate,
+      p_currency: input.currency,
+      p_exchange_rate: input.exchangeRate ?? null,
+      p_total_amount: input.totalAmount,
+      p_down_payment: input.downPayment,
+      p_installments_count: input.installmentsCount,
+      p_first_due_date: input.firstDueDate,
+      p_interval_days: input.intervalDays,
+      p_alert_days_before: input.alertDaysBefore,
+      p_notes: input.notes ?? null,
+      p_items: (input.items ?? []).map((item) => ({
+        product_id: item.productId,
+        quantity: item.quantity,
+      })),
+      p_deduct_stock: Boolean(input.deductStock),
+    });
+
+    if (error) {
+      throw new Error(error.message);
+    }
+  }
+
+  async payCreditInstallment(
+    installmentId: string,
+    paidDate: string,
+    addToCash: boolean = true
+  ): Promise<void> {
+    const { error } = await this.client.rpc('pay_credit_installment', {
+      p_installment_id: installmentId,
+      p_paid_date: paidDate,
+      p_add_to_cash: addToCash,
+    });
+    if (error) {
+      throw new Error(error.message);
+    }
+  }
+
+  async unpayCreditInstallment(installmentId: string): Promise<void> {
+    const { error } = await this.client.rpc('unpay_credit_installment', {
+      p_installment_id: installmentId,
+    });
+    if (error) {
+      throw new Error(error.message);
+    }
+  }
+
+  async deleteCreditAccount(accountId: string): Promise<void> {
+    const { error } = await this.client.rpc('delete_credit_account', {
+      p_account_id: accountId,
+    });
     if (error) {
       throw new Error(error.message);
     }

@@ -3,6 +3,7 @@ import type {
   AppSettings,
   AuthUser,
   CreateCashExchangeInput,
+  CreateCreditAccountInput,
   CreateManualCashMovementInput,
   CreatePurchaseOrderInput,
   CreateSaleInput,
@@ -22,4 +23,12 @@ export interface DataRepository {
   createCashExchange(input: CreateCashExchangeInput): Promise<void>;
   createManualCashMovement(input: CreateManualCashMovementInput): Promise<void>;
   deleteCashMovement(movementId: string): Promise<void>;
+  createCreditAccount(input: CreateCreditAccountInput): Promise<void>;
+  payCreditInstallment(
+    installmentId: string,
+    paidDate: string,
+    addToCash?: boolean
+  ): Promise<void>;
+  unpayCreditInstallment(installmentId: string): Promise<void>;
+  deleteCreditAccount(accountId: string): Promise<void>;
 }

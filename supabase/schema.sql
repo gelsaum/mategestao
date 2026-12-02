@@ -672,3 +672,343 @@ begin
   return v_id;
 end;
 $$;
+
+-- 8. Contas a Receber / Crédito & Parcelamentos
+create table if not exists public.credit_accounts (
+  id uuid primary key default gen_random_uuid(),
+  customer_name text not null check (char_length(trim(customer_name)) > 0),
+  customer_phone text,
+  description text not null,
+  sale_date date not null default current_date,
+  currency text not null default 'PYG' check (currency in ('BRL', 'PYG')),
+  exchange_rate numeric(12,4),
+  total_amount numeric(14,2) not null check (total_amount > 0),
+  down_payment numeric(14,2) not null default 0 check (down_payment >= 0),
+  installments_count integer not null check (installments_count >= 1),
+  alert_days_before integer not null default 3 check (alert_days_before >= 0),
+  total_cost_pyg bigint not null default 0 check (total_cost_pyg >= 0),
+  notes text,
+  created_by uuid default auth.uid() references auth.users(id),
+  created_at timestamptz not null default now()
+);
+
+-- 9. Parcelas do Crédito
+create table if not exists public.credit_installments (
+  id uuid primary key default gen_random_uuid(),
+  credit_account_id uuid not null references public.credit_accounts(id) on delete cascade,
+  installment_number integer not null check (installment_number >= 1),
+  due_date date not null,
+  amount numeric(14,2) not null check (amount > 0),
+  status text not null default 'pending' check (status in ('pending', 'paid')),
+  paid_at date,
+  cash_movement_id uuid references public.cash_movements(id) on delete set null,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists credit_accounts_date_idx on public.credit_accounts (sale_date desc, created_at desc);
+create index if not exists credit_installments_due_idx on public.credit_installments (status, due_date asc);
+create index if not exists credit_installments_account_idx on public.credit_installments (credit_account_id, installment_number asc);
+
+alter table public.credit_accounts enable row level security;
+alter table public.credit_installments enable row level security;
+
+drop policy if exists "authenticated_all_credit_accounts" on public.credit_accounts;
+create policy "authenticated_all_credit_accounts"
+  on public.credit_accounts for all to authenticated
+  using (true) with check (true);
+
+drop policy if exists "authenticated_all_credit_installments" on public.credit_installments;
+create policy "authenticated_all_credit_installments"
+  on public.credit_installments for all to authenticated
+  using (true) with check (true);
+
+-- RPC: Registrar venda parcelada / crédito com baixa opcional de estoque e entrada no Caixa
+create or replace function public.record_credit_account(
+  p_customer_name text,
+  p_customer_phone text,
+  p_description text,
+  p_sale_date date,
+  p_currency text,
+  p_exchange_rate numeric,
+  p_total_amount numeric,
+  p_down_payment numeric,
+  p_installments_count integer,
+  p_first_due_date date,
+  p_interval_days integer,
+  p_alert_days_before integer,
+  p_notes text default null,
+  p_items jsonb default '[]'::jsonb,
+  p_deduct_stock boolean default false
+)
+returns uuid
+language plpgsql
+security invoker
+set search_path = public
+as $$
+declare
+  v_account_id uuid;
+  v_item jsonb;
+  v_product_id uuid;
+  v_qty integer;
+  v_product_name text;
+  v_stock_qty integer;
+  v_unit_cost_pyg bigint;
+  v_total_cost_pyg bigint := 0;
+  v_financed numeric(14,2);
+  v_i integer;
+  v_base numeric(14,2);
+  v_remainder numeric(14,2);
+  v_amount numeric(14,2);
+  v_due date;
+  v_interval integer;
+begin
+  if trim(coalesce(p_customer_name, '')) = '' then
+    raise exception 'Informe o nome do cliente.';
+  end if;
+  if p_currency not in ('BRL', 'PYG') then
+    raise exception 'Moeda inválida.';
+  end if;
+  if p_total_amount is null or p_total_amount <= 0 then
+    raise exception 'Valor total deve ser maior que zero.';
+  end if;
+  if p_down_payment is null or p_down_payment < 0 or p_down_payment >= p_total_amount then
+    raise exception 'A entrada deve ser menor que o valor total.';
+  end if;
+  if p_installments_count is null or p_installments_count < 1 then
+    raise exception 'Informe ao menos 1 parcela.';
+  end if;
+
+  if p_items is not null and jsonb_array_length(p_items) > 0 then
+    for v_item in select * from jsonb_array_elements(p_items)
+    loop
+      v_product_id := (v_item ->> 'product_id')::uuid;
+      v_qty := coalesce((v_item ->> 'quantity')::integer, 0);
+      if v_qty <= 0 then
+        raise exception 'Quantidade inválida.';
+      end if;
+
+      select name, stock_qty, real_unit_cost_pyg
+        into v_product_name, v_stock_qty, v_unit_cost_pyg
+        from public.products
+        where id = v_product_id
+        for update;
+
+      if v_product_name is null then
+        raise exception 'Produto não encontrado.';
+      end if;
+
+      if coalesce(p_deduct_stock, false) then
+        if v_stock_qty < v_qty then
+          raise exception 'Estoque insuficiente para "%": disponível %, solicitado %.', v_product_name, v_stock_qty, v_qty;
+        end if;
+        update public.products
+        set stock_qty = stock_qty - v_qty,
+            updated_at = now()
+        where id = v_product_id;
+      end if;
+
+      v_total_cost_pyg := v_total_cost_pyg + (v_unit_cost_pyg * v_qty);
+    end loop;
+  end if;
+
+  insert into public.credit_accounts (
+    customer_name,
+    customer_phone,
+    description,
+    sale_date,
+    currency,
+    exchange_rate,
+    total_amount,
+    down_payment,
+    installments_count,
+    alert_days_before,
+    total_cost_pyg,
+    notes,
+    created_by
+  )
+  values (
+    trim(p_customer_name),
+    nullif(trim(coalesce(p_customer_phone, '')), ''),
+    coalesce(nullif(trim(coalesce(p_description, '')), ''), 'Venda parcelada'),
+    coalesce(p_sale_date, current_date),
+    p_currency,
+    p_exchange_rate,
+    p_total_amount,
+    p_down_payment,
+    p_installments_count,
+    greatest(0, coalesce(p_alert_days_before, 3)),
+    v_total_cost_pyg,
+    nullif(trim(coalesce(p_notes, '')), ''),
+    auth.uid()
+  )
+  returning id into v_account_id;
+
+  if p_down_payment > 0 then
+    insert into public.cash_movements (
+      movement_date,
+      movement_type,
+      delta_brl,
+      delta_pyg,
+      exchange_rate,
+      description,
+      created_by
+    )
+    values (
+      coalesce(p_sale_date, current_date),
+      'sale_in',
+      case when p_currency = 'BRL' then p_down_payment else 0 end,
+      case when p_currency = 'PYG' then round(p_down_payment)::bigint else 0 end,
+      p_exchange_rate,
+      'Entrada crédito: ' || trim(p_customer_name),
+      auth.uid()
+    );
+  end if;
+
+  v_financed := p_total_amount - p_down_payment;
+  v_interval := greatest(1, coalesce(p_interval_days, 30));
+
+  if p_currency = 'PYG' then
+    v_base := floor(round(v_financed) / p_installments_count);
+    v_remainder := round(v_financed) - (v_base * p_installments_count);
+  else
+    v_base := floor((v_financed * 100) / p_installments_count) / 100;
+    v_remainder := round((v_financed - (v_base * p_installments_count))::numeric, 2);
+  end if;
+
+  for v_i in 1..p_installments_count
+  loop
+    v_due := coalesce(p_first_due_date, current_date) + ((v_i - 1) * v_interval);
+    v_amount := case when v_i = p_installments_count then v_base + v_remainder else v_base end;
+
+    insert into public.credit_installments (
+      credit_account_id,
+      installment_number,
+      due_date,
+      amount,
+      status
+    )
+    values (
+      v_account_id,
+      v_i,
+      v_due,
+      v_amount,
+      'pending'
+    );
+  end loop;
+
+  return v_account_id;
+end;
+$$;
+
+-- RPC: Marcar parcela como paga e creditar no Caixa
+create or replace function public.pay_credit_installment(
+  p_installment_id uuid,
+  p_paid_date date default current_date,
+  p_add_to_cash boolean default true
+)
+returns void
+language plpgsql
+security invoker
+set search_path = public
+as $$
+declare
+  v_inst record;
+  v_acc record;
+  v_cash_id uuid;
+begin
+  select * into v_inst
+  from public.credit_installments
+  where id = p_installment_id
+  for update;
+
+  if v_inst.id is null then
+    raise exception 'Parcela não encontrada.';
+  end if;
+  if v_inst.status = 'paid' then
+    raise exception 'Esta parcela já está marcada como paga.';
+  end if;
+
+  select * into v_acc
+  from public.credit_accounts
+  where id = v_inst.credit_account_id;
+
+  if coalesce(p_add_to_cash, true) then
+    insert into public.cash_movements (
+      movement_date,
+      movement_type,
+      delta_brl,
+      delta_pyg,
+      exchange_rate,
+      description,
+      created_by
+    )
+    values (
+      coalesce(p_paid_date, current_date),
+      'sale_in',
+      case when v_acc.currency = 'BRL' then v_inst.amount else 0 end,
+      case when v_acc.currency = 'PYG' then round(v_inst.amount)::bigint else 0 end,
+      v_acc.exchange_rate,
+      format('Parcela %s/%s — %s', v_inst.installment_number, v_acc.installments_count, v_acc.customer_name),
+      auth.uid()
+    )
+    returning id into v_cash_id;
+  end if;
+
+  update public.credit_installments
+  set status = 'paid',
+      paid_at = coalesce(p_paid_date, current_date),
+      cash_movement_id = v_cash_id
+  where id = p_installment_id;
+end;
+$$;
+
+-- RPC: Estornar pagamento de parcela
+create or replace function public.unpay_credit_installment(
+  p_installment_id uuid
+)
+returns void
+language plpgsql
+security invoker
+set search_path = public
+as $$
+declare
+  v_cash_id uuid;
+begin
+  select cash_movement_id into v_cash_id
+  from public.credit_installments
+  where id = p_installment_id
+  for update;
+
+  update public.credit_installments
+  set status = 'pending',
+      paid_at = null,
+      cash_movement_id = null
+  where id = p_installment_id;
+
+  if v_cash_id is not null then
+    delete from public.cash_movements where id = v_cash_id;
+  end if;
+end;
+$$;
+
+-- RPC: Excluir parcelamento e limpar movimentações de parcelas pagas
+create or replace function public.delete_credit_account(
+  p_account_id uuid
+)
+returns void
+language plpgsql
+security invoker
+set search_path = public
+as $$
+begin
+  delete from public.cash_movements
+  where id in (
+    select cash_movement_id
+    from public.credit_installments
+    where credit_account_id = p_account_id
+      and cash_movement_id is not null
+  );
+
+  delete from public.credit_accounts where id = p_account_id;
+end;
+$$;

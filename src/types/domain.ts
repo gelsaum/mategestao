@@ -1,4 +1,4 @@
-export type AppTab = 'compras' | 'estoque' | 'vendas' | 'caixa' | 'config';
+export type AppTab = 'compras' | 'estoque' | 'vendas' | 'caixa' | 'orcamento' | 'config';
 
 export type PricingMode = 'markup' | 'margin';
 
@@ -173,6 +173,55 @@ export interface CreateManualCashMovementInput {
   description: string;
 }
 
+export type CreditInstallmentStatus = 'pending' | 'paid';
+
+export interface CreditInstallment {
+  id: string;
+  creditAccountId: string;
+  installmentNumber: number;
+  dueDate: string;
+  amount: number;
+  status: CreditInstallmentStatus;
+  paidAt?: string | null;
+  cashMovementId?: string | null;
+}
+
+export interface CreditAccount {
+  id: string;
+  customerName: string;
+  customerPhone?: string;
+  description: string;
+  saleDate: string;
+  currency: CashCurrency;
+  exchangeRate?: number | null;
+  totalAmount: number;
+  downPayment: number;
+  installmentsCount: number;
+  alertDaysBefore: number;
+  totalCostPyg: number;
+  notes?: string;
+  createdAt: string;
+  installments: CreditInstallment[];
+}
+
+export interface CreateCreditAccountInput {
+  customerName: string;
+  customerPhone?: string;
+  description: string;
+  saleDate: string;
+  currency: CashCurrency;
+  exchangeRate?: number | null;
+  totalAmount: number;
+  downPayment: number;
+  installmentsCount: number;
+  firstDueDate: string;
+  intervalDays: number;
+  alertDaysBefore: number;
+  notes?: string;
+  items?: Array<{ productId: string; quantity: number }>;
+  deductStock?: boolean;
+}
+
 export interface AuthUser {
   id: string;
   email: string;
@@ -184,4 +233,5 @@ export interface AppDataBundle {
   purchaseOrders: PurchaseOrder[];
   sales: Sale[];
   cashMovements: CashMovement[];
+  creditAccounts: CreditAccount[];
 }

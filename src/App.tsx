@@ -6,6 +6,10 @@ import { ComprasTab } from './components/compras/ComprasTab';
 import { ConfigTab } from './components/config/ConfigTab';
 import { EstoqueTab } from './components/estoque/EstoqueTab';
 import { AppShell } from './components/layout/AppShell';
+import {
+  OrcamentoCreditoTab,
+  type OrcamentoSection,
+} from './components/orcamento/OrcamentoCreditoTab';
 import { VendasTab } from './components/vendas/VendasTab';
 import { AppProvider, useApp } from './context/AppContext';
 import type { DataRepository } from './services/repository';
@@ -14,6 +18,7 @@ import type { AppTab } from './types/domain';
 function AppContent() {
   const { user, authLoading } = useApp();
   const [activeTab, setActiveTab] = useState<AppTab>('compras');
+  const [orcamentoSection, setOrcamentoSection] = useState<OrcamentoSection | null>(null);
 
   if (authLoading) {
     return (
@@ -32,12 +37,27 @@ function AppContent() {
     return <AuthScreen />;
   }
 
+  function handleOpenCreditAlerts() {
+    setOrcamentoSection('credito');
+    setActiveTab('orcamento');
+  }
+
   return (
-    <AppShell activeTab={activeTab} onTabChange={setActiveTab}>
+    <AppShell
+      activeTab={activeTab}
+      onTabChange={setActiveTab}
+      onOpenCreditAlerts={handleOpenCreditAlerts}
+    >
       {activeTab === 'compras' && <ComprasTab />}
       {activeTab === 'estoque' && <EstoqueTab />}
       {activeTab === 'vendas' && <VendasTab />}
       {activeTab === 'caixa' && <CaixaTab />}
+      {activeTab === 'orcamento' && (
+        <OrcamentoCreditoTab
+          requestedSection={orcamentoSection}
+          onConsumedSectionRequest={() => setOrcamentoSection(null)}
+        />
+      )}
       {activeTab === 'config' && <ConfigTab />}
     </AppShell>
   );

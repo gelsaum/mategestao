@@ -1,4 +1,7 @@
 import {
+  BellRing,
+  Calculator,
+  ChevronRight,
   Cloud,
   HardDrive,
   LogOut,
@@ -17,6 +20,7 @@ import type { AppTab } from '../../types/domain';
 interface AppShellProps {
   activeTab: AppTab;
   onTabChange: (tab: AppTab) => void;
+  onOpenCreditAlerts: () => void;
   children: ReactNode;
 }
 
@@ -30,12 +34,30 @@ const TAB_ITEMS: Array<{
   { id: 'estoque', label: 'Estoque', title: 'Estoque & Preços', icon: Package },
   { id: 'vendas', label: 'Vendas', title: 'Vendas & Sorteios', icon: Ticket },
   { id: 'caixa', label: 'Caixa', title: 'Caixa (R$ & Gs.)', icon: Wallet },
+  { id: 'orcamento', label: 'Orçam.', title: 'Orçamento & Crédito', icon: Calculator },
   { id: 'config', label: 'Config', title: 'Precificação Global', icon: SlidersHorizontal },
 ];
 
-export function AppShell({ activeTab, onTabChange, children }: AppShellProps) {
-  const { repoMode, user, dataLoading, toast, clearToast, refreshData, signOut } = useApp();
+export function AppShell({
+  activeTab,
+  onTabChange,
+  onOpenCreditAlerts,
+  children,
+}: AppShellProps) {
+  const {
+    repoMode,
+    user,
+    dataLoading,
+    creditSummary,
+    toast,
+    clearToast,
+    refreshData,
+    signOut,
+  } = useApp();
   const currentTab = TAB_ITEMS.find((t) => t.id === activeTab) ?? TAB_ITEMS[0];
+
+  const hasOverdue = creditSummary.overdueCount > 0;
+  const showBanner = creditSummary.activeAlertCount > 0 && activeTab !== 'orcamento';
 
   return (
     <div className="min-h-dvh w-full bg-stone-200 flex justify-center">
@@ -98,6 +120,36 @@ export function AppShell({ activeTab, onTabChange, children }: AppShellProps) {
           </div>
         </header>
 
+        {/* Global Alert Banner for Upcoming / Overdue Credit Installments */}
+        {showBanner && (
+          <button
+            type="button"
+            onClick={onOpenCreditAlerts}
+            className={`w-full px-3.5 py-2 flex items-center justify-between gap-2 text-left text-xs font-bold border-b transition-colors ${
+              hasOverdue
+                ? 'bg-red-50 text-red-900 border-red-200 hover:bg-red-100/80'
+                : 'bg-amber-50 text-amber-950 border-amber-200 hover:bg-amber-100/80'
+            }`}
+          >
+            <div className="flex items-center gap-2 min-w-0">
+              <BellRing
+                className={`w-4 h-4 shrink-0 ${
+                  hasOverdue ? 'text-red-600' : 'text-amber-700'
+                }`}
+              />
+              <span className="truncate">
+                {creditSummary.activeAlertCount === 1
+                  ? '1 parcela próxima ou vencida'
+                  : `${creditSummary.activeAlertCount} parcelas próximas ou vencidas`}
+              </span>
+            </div>
+            <span className="inline-flex items-center gap-0.5 text-[11px] underline shrink-0">
+              Ver Crédito
+              <ChevronRight className="w-3.5 h-3.5" />
+            </span>
+          </button>
+        )}
+
         {/* Floating Toast inside 440px shell */}
         {toast && (
           <div className="sticky top-16 z-40 px-3 pt-2 pointer-events-none">
@@ -127,32 +179,46 @@ export function AppShell({ activeTab, onTabChange, children }: AppShellProps) {
         {/* Main Scrollable Content */}
         <main className="flex-1 px-3.5 pt-3.5 pb-24 overflow-y-auto">{children}</main>
 
-        {/* Fixed Bottom 5-Tab Navigation */}
+        {/* Fixed Bottom 6-Tab Navigation */}
         <nav
           aria-label="Navegação principal"
           className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[440px] z-30 bg-white/95 backdrop-blur border-t border-stone-200 pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_20px_rgba(0,0,0,0.05)]"
         >
-          <div className="grid grid-cols-5 h-16">
+          <div className="grid grid-cols-6 h-16">
             {TAB_ITEMS.map((tab) => {
               const Icon = tab.icon;
               const isActive = activeTab === tab.id;
+              const badgeCount = tab.id === 'orcamento' ? creditSummary.activeAlertCount : 0;
+
               return (
                 <button
                   key={tab.id}
                   type="button"
                   onClick={() => onTabChange(tab.id)}
                   aria-current={isActive ? 'page' : undefined}
-                  className={`flex flex-col items-center justify-center gap-1 text-[10.5px] font-semibold transition-colors relative ${
+                  className={`flex flex-col items-center justify-center gap-1 text-[10px] font-semibold transition-colors relative ${
                     isActive
                       ? 'text-[#155E42]'
                       : 'text-stone-500 hover:text-stone-800 active:text-stone-900'
                   }`}
                 >
                   {isActive && (
-                    <span className="absolute top-0 inset-x-3 h-0.5 rounded-b-full bg-[#155E42]" />
+                    <span className="absolute top-0 inset-x-2 h-0.5 rounded-b-full bg-[#155E42]" />
                   )}
-                  <Icon className={`w-5 h-5 ${isActive ? 'stroke-[2.3]' : 'stroke-[1.8]'}`} />
-                  <span>{tab.label}</span>
+                  <div className="relative">
+                    <Icon className={`w-[18px] h-[18px] ${isActive ? 'stroke-[2.3]' : 'stroke-[1.8]'}`} />
+                    {badgeCount > 0 && (
+                      <span
+                        aria-label={`${badgeCount} alertas de vencimento`}
+                        className={`absolute -top-1.5 -right-2 min-w-[15px] h-[15px] px-1 rounded-full text-[9px] font-extrabold text-white flex items-center justify-center leading-none ${
+                          hasOverdue ? 'bg-red-600' : 'bg-amber-600'
+                        }`}
+                      >
+                        {badgeCount}
+                      </span>
+                    )}
+                  </div>
+                  <span className="truncate max-w-full px-0.5">{tab.label}</span>
                 </button>
               );
             })}

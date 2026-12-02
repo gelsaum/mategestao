@@ -14,8 +14,11 @@ Web App PWA mobile-first (`max-width: 440px` centralizado no desktop e tela chei
   - **Venda Avulsa** com recebimento em **Gs.**, **R$** ou **Misto (Gs. + R$)** usando cotação configurável.
   - **Kit / Sorteio (Tapadita)**: agrupa múltiplos itens do estoque, suporta números vendidos parte em **Gs.** e parte em **R$** (calculando e salvando automaticamente a cotação implícita `Valor Gs. ÷ Valor R$`), ou entrada direta, com baixa individual no estoque e crédito automático no Caixa.
 - **Caixa (R$ & Gs.)**:
-  - Saldos separados de **Caixa em Real (R$)** e **Caixa Guarani (Gs.)** atualizados por vendas, compras, aportes/retiradas manuais e conversões.
+  - Saldos separados de **Caixa em Real (R$)** e **Caixa Guarani (Gs.)** atualizados por vendas, compras, parcelas recebidas, aportes/retiradas manuais e conversões.
   - **Converter Câmbio** (`Gs. → R$` para pedidos ou `R$ → Gs.`): registra o valor retirado e o valor que entrou, salvando a cotação efetiva no extrato.
+- **Orçamento & Crédito**:
+  - **Orçamento**: selecione um ou mais produtos do estoque, ajuste o `% de lucro` (Markup ou Margem) para simular o preço sugerido em `Gs.` e `R$`, copie para o WhatsApp ou envie direto para parcelamento.
+  - **Crédito / Parcelamento**: registre vendas em `2x+` (com entrada opcional, moeda `Gs.` ou `R$`, intervalo e dias de aviso prévio), receba parcelas com entrada automática no Caixa e visualize alertas de vencimentos próximos ou vencidos no topo do app.
 - **Config**:
   - Configuração global de `% de ganho padrão geral`, tipo de cálculo (**Markup sobre custo** ou **Margem sobre venda**) e regra de arredondamento (`Gs. 5.000`, `Gs. 1.000` ou `Exato`).
 

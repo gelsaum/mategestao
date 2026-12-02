@@ -1,3 +1,4 @@
+import { addDaysIso, generateInstallmentSchedule } from '../domain/credit';
 import {
   calculateImpliedRate,
   calculatePurchaseAllocation,
@@ -12,16 +13,19 @@ import type {
   AuthUser,
   CashMovement,
   CreateCashExchangeInput,
+  CreateCreditAccountInput,
   CreateManualCashMovementInput,
   CreatePurchaseOrderInput,
   CreateSaleInput,
+  CreditAccount,
+  CreditInstallment,
   Product,
   PurchaseOrder,
   Sale,
 } from '../types/domain';
 import type { DataRepository } from './repository';
 
-const STORAGE_KEY = 'mategestao_demo_v2';
+const STORAGE_KEY = 'mategestao_demo_v3';
 const AUTH_KEY = 'mategestao_demo_user_v1';
 
 function makeId(): string {
@@ -217,12 +221,53 @@ export function createDemoSeedData(): AppDataBundle {
     },
   ];
 
+  const creditAccounts: CreditAccount[] = [
+    {
+      id: 'cred-seed-1',
+      customerName: 'João Silva',
+      description: 'Kit Tereré 2x (Térmica + Bomba)',
+      saleDate: addDaysIso(today, -28),
+      currency: 'PYG',
+      exchangeRate: null,
+      totalAmount: 260000,
+      downPayment: 0,
+      installmentsCount: 2,
+      alertDaysBefore: 3,
+      totalCostPyg: 183000,
+      notes: 'Combinado pagamento via transferência',
+      createdAt: now,
+      installments: [
+        {
+          id: 'cred-inst-1',
+          creditAccountId: 'cred-seed-1',
+          installmentNumber: 1,
+          dueDate: addDaysIso(today, 2),
+          amount: 130000,
+          status: 'pending',
+          paidAt: null,
+          cashMovementId: null,
+        },
+        {
+          id: 'cred-inst-2',
+          creditAccountId: 'cred-seed-1',
+          installmentNumber: 2,
+          dueDate: addDaysIso(today, 32),
+          amount: 130000,
+          status: 'pending',
+          paidAt: null,
+          cashMovementId: null,
+        },
+      ],
+    },
+  ];
+
   return {
     settings: { ...DEFAULT_APP_SETTINGS, updatedAt: now },
     products,
     purchaseOrders,
     sales,
     cashMovements,
+    creditAccounts,
   };
 }
 
@@ -241,6 +286,7 @@ export class LocalDemoRepository implements DataRepository {
           purchaseOrders: parsed.purchaseOrders ?? [],
           sales: parsed.sales ?? [],
           cashMovements: parsed.cashMovements ?? [],
+          creditAccounts: parsed.creditAccounts ?? [],
         };
       }
     } catch {
@@ -299,6 +345,7 @@ export class LocalDemoRepository implements DataRepository {
       purchaseOrders: [...data.purchaseOrders],
       sales: [...data.sales],
       cashMovements: [...data.cashMovements],
+      creditAccounts: [...data.creditAccounts],
     };
   }
 
@@ -642,6 +689,239 @@ export class LocalDemoRepository implements DataRepository {
     this.writeStore({
       ...store,
       cashMovements: store.cashMovements.filter((m) => m.id !== movementId),
+    });
+  }
+
+  async createCreditAccount(input: CreateCreditAccountInput): Promise<void> {
+    if (!input.customerName.trim()) {
+      throw new Error('Informe o nome do cliente.');
+    }
+
+    const schedule = generateInstallmentSchedule({
+      totalAmount: input.totalAmount,
+      downPayment: input.downPayment,
+      installmentsCount: input.installmentsCount,
+      firstDueDate: input.firstDueDate,
+      intervalDays: input.intervalDays,
+      currency: input.currency,
+    });
+
+    const store = this.readStore();
+    const now = new Date().toISOString();
+    const accountId = makeId();
+    const saleDate = input.saleDate || getLocalTodayIso();
+
+    let nextProducts = [...store.products];
+    let totalCostPyg = 0;
+
+    if (input.items && input.items.length > 0) {
+      for (const line of input.items) {
+        const idx = nextProducts.findIndex((p) => p.id === line.productId);
+        if (idx === -1) {
+          throw new Error('Produto não encontrado no estoque.');
+        }
+        const product = nextProducts[idx];
+        if (input.deductStock) {
+          if (product.stockQty < line.quantity) {
+            throw new Error(
+              `Estoque insuficiente para "${product.name}": disponível ${product.stockQty}, solicitado ${line.quantity}.`
+            );
+          }
+          nextProducts = nextProducts.map((p, i) =>
+            i === idx ? { ...p, stockQty: p.stockQty - line.quantity, updatedAt: now } : p
+          );
+        }
+        totalCostPyg += product.realUnitCostPyg * line.quantity;
+      }
+    }
+
+    const installments: CreditInstallment[] = schedule.map((item) => ({
+      id: makeId(),
+      creditAccountId: accountId,
+      installmentNumber: item.installmentNumber,
+      dueDate: item.dueDate,
+      amount: item.amount,
+      status: 'pending',
+      paidAt: null,
+      cashMovementId: null,
+    }));
+
+    const account: CreditAccount = {
+      id: accountId,
+      customerName: input.customerName.trim(),
+      customerPhone: input.customerPhone?.trim() || undefined,
+      description: input.description.trim() || 'Venda parcelada',
+      saleDate,
+      currency: input.currency,
+      exchangeRate: input.exchangeRate ?? null,
+      totalAmount:
+        input.currency === 'PYG'
+          ? Math.round(input.totalAmount)
+          : Number(input.totalAmount.toFixed(2)),
+      downPayment:
+        input.currency === 'PYG'
+          ? Math.round(input.downPayment)
+          : Number(input.downPayment.toFixed(2)),
+      installmentsCount: input.installmentsCount,
+      alertDaysBefore: Math.max(0, Math.round(input.alertDaysBefore)),
+      totalCostPyg,
+      notes: input.notes?.trim() || undefined,
+      createdAt: now,
+      installments,
+    };
+
+    const nextMovements =
+      input.downPayment > 0
+        ? [
+            {
+              id: makeId(),
+              movementDate: saleDate,
+              movementType: 'sale_in' as const,
+              deltaBrl:
+                input.currency === 'BRL' ? Number(input.downPayment.toFixed(2)) : 0,
+              deltaPyg: input.currency === 'PYG' ? Math.round(input.downPayment) : 0,
+              exchangeRate: input.exchangeRate ?? null,
+              description: `Entrada crédito: ${account.customerName}`,
+              saleId: null,
+              purchaseOrderId: null,
+              createdAt: now,
+            },
+            ...store.cashMovements,
+          ]
+        : store.cashMovements;
+
+    this.writeStore({
+      ...store,
+      products: nextProducts,
+      cashMovements: nextMovements,
+      creditAccounts: [account, ...store.creditAccounts],
+    });
+  }
+
+  async payCreditInstallment(
+    installmentId: string,
+    paidDate: string,
+    addToCash: boolean = true
+  ): Promise<void> {
+    const store = this.readStore();
+    const now = new Date().toISOString();
+    const cleanPaidDate = paidDate || getLocalTodayIso();
+
+    let foundAccount: CreditAccount | undefined;
+    let foundInstallment: CreditInstallment | undefined;
+
+    for (const acc of store.creditAccounts) {
+      const inst = acc.installments.find((i) => i.id === installmentId);
+      if (inst) {
+        foundAccount = acc;
+        foundInstallment = inst;
+        break;
+      }
+    }
+
+    if (!foundAccount || !foundInstallment) {
+      throw new Error('Parcela não encontrada.');
+    }
+    if (foundInstallment.status === 'paid') {
+      throw new Error('Esta parcela já está paga.');
+    }
+
+    let cashMovementId: string | null = null;
+    let nextMovements = [...store.cashMovements];
+
+    if (addToCash) {
+      cashMovementId = makeId();
+      nextMovements = [
+        {
+          id: cashMovementId,
+          movementDate: cleanPaidDate,
+          movementType: 'sale_in',
+          deltaBrl:
+            foundAccount.currency === 'BRL'
+              ? Number(foundInstallment.amount.toFixed(2))
+              : 0,
+          deltaPyg:
+            foundAccount.currency === 'PYG' ? Math.round(foundInstallment.amount) : 0,
+          exchangeRate: foundAccount.exchangeRate ?? null,
+          description: `Parcela ${foundInstallment.installmentNumber}/${foundAccount.installmentsCount} — ${foundAccount.customerName}`,
+          saleId: null,
+          purchaseOrderId: null,
+          createdAt: now,
+        },
+        ...nextMovements,
+      ];
+    }
+
+    const nextAccounts = store.creditAccounts.map((acc) => {
+      if (acc.id !== foundAccount.id) return acc;
+      return {
+        ...acc,
+        installments: acc.installments.map((inst) =>
+          inst.id === installmentId
+            ? {
+                ...inst,
+                status: 'paid' as const,
+                paidAt: cleanPaidDate,
+                cashMovementId,
+              }
+            : inst
+        ),
+      };
+    });
+
+    this.writeStore({
+      ...store,
+      cashMovements: nextMovements,
+      creditAccounts: nextAccounts,
+    });
+  }
+
+  async unpayCreditInstallment(installmentId: string): Promise<void> {
+    const store = this.readStore();
+    let cashIdToRemove: string | null = null;
+
+    const nextAccounts = store.creditAccounts.map((acc) => ({
+      ...acc,
+      installments: acc.installments.map((inst) => {
+        if (inst.id !== installmentId) return inst;
+        cashIdToRemove = inst.cashMovementId ?? null;
+        return {
+          ...inst,
+          status: 'pending' as const,
+          paidAt: null,
+          cashMovementId: null,
+        };
+      }),
+    }));
+
+    const nextMovements = cashIdToRemove
+      ? store.cashMovements.filter((m) => m.id !== cashIdToRemove)
+      : store.cashMovements;
+
+    this.writeStore({
+      ...store,
+      cashMovements: nextMovements,
+      creditAccounts: nextAccounts,
+    });
+  }
+
+  async deleteCreditAccount(accountId: string): Promise<void> {
+    const store = this.readStore();
+    const target = store.creditAccounts.find((a) => a.id === accountId);
+    if (!target) {
+      throw new Error('Parcelamento não encontrado.');
+    }
+
+    const cashIds = new Set(
+      target.installments
+        .map((i) => i.cashMovementId)
+        .filter((id): id is string => Boolean(id))
+    );
+
+    this.writeStore({
+      ...store,
+      cashMovements: store.cashMovements.filter((m) => !cashIds.has(m.id)),
+      creditAccounts: store.creditAccounts.filter((a) => a.id !== accountId),
     });
   }
 }

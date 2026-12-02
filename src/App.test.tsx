@@ -158,4 +158,53 @@ describe('MateGestão End-to-End UI Flows', () => {
     await user.click(within(nav).getByRole('button', { name: 'Vendas' }));
     await screen.findByText('Total Vendido');
   });
+
+  test('simulates custom profit in Orçamento and creates & receives installment in Crédito', async () => {
+    const user = userEvent.setup();
+    render(<App repository={repo} />);
+
+    await user.click(await screen.findByRole('button', { name: /Entrar Usuário 1/i }));
+    await screen.findByText('Novo Pedido de Compra');
+
+    // Global alert banner should appear from seed credit account (due in 2 days)
+    expect(await screen.findByText(/parcela próxima ou vencida/i)).toBeInTheDocument();
+
+    // Go to Orçam. tab
+    const nav = screen.getByRole('navigation', { name: /Navegação principal/i });
+    await user.click(within(nav).getByRole('button', { name: /Orçam\./i }));
+    await screen.findByText('Simulador de Orçamento');
+
+    // Select Cuia Porongo Premium (cost 65.000) and test 60% profit
+    const select = screen.getByLabelText('Produto do estoque');
+    await user.selectOptions(select, 'prod-cuia-porongo');
+    await user.click(screen.getByRole('button', { name: '60%' }));
+
+    // 65.000 * 1.6 = 104.000 -> rounded 5.000 = Gs. 105.000
+    expect((await screen.findAllByText('Gs. 105.000')).length).toBeGreaterThanOrEqual(1);
+
+    // Add item to multi-item quote and test Markup/Margem + Copy WhatsApp
+    await user.click(screen.getByRole('button', { name: 'Adicionar ao orçamento' }));
+    expect(await screen.findByText('Itens do Orçamento (1)')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Copiar WhatsApp' }));
+
+    // Send quote to Crédito
+    await user.click(screen.getByRole('button', { name: /Parcelar no Crédito/i }));
+    await screen.findByText('Novo Crédito / Parcelamento');
+
+    await user.type(screen.getByLabelText('Nome do cliente'), 'Ana Cliente');
+    await user.clear(screen.getByLabelText('1º Vencimento'));
+    await user.type(screen.getByLabelText('1º Vencimento'), getLocalTodayIso());
+
+    await user.click(screen.getByRole('button', { name: /Salvar Parcelamento/i }));
+    await screen.findByText(/Parcelamento salvo/i);
+
+    // Filter alerts and expand card
+    await user.click(screen.getByRole('button', { name: 'Em alerta' }));
+    await user.click(screen.getByRole('button', { name: 'Em aberto' }));
+
+    // Urgent alert list shows Ana Cliente's installment due today -> click Receber
+    const receiveButtons = await screen.findAllByRole('button', { name: 'Receber' });
+    await user.click(receiveButtons[0]);
+    await screen.findByText(/Parcela recebida e lançada no Caixa/i);
+  });
 });

@@ -138,4 +138,48 @@ describe('LocalDemoRepository', () => {
       /estornadas na origem/i
     );
   });
+
+  test('creates credit account with down payment & stock deduction, pays/reverts installment, and deletes', async () => {
+    const before = await repo.loadAllData();
+    const beforeCash = calculateCashBalances(before.cashMovements);
+    const cuia = before.products.find((p) => p.id === 'prod-cuia-porongo')!;
+
+    await repo.createCreditAccount({
+      customerName: 'Carlos Teste',
+      description: 'Cuia 2x',
+      saleDate: '2026-12-02',
+      currency: 'PYG',
+      totalAmount: 200000,
+      downPayment: 50000,
+      installmentsCount: 2,
+      firstDueDate: '2026-12-04',
+      intervalDays: 30,
+      alertDaysBefore: 3,
+      items: [{ productId: cuia.id, quantity: 1 }],
+      deductStock: true,
+    });
+
+    const afterCreate = await repo.loadAllData();
+    const afterDownCash = calculateCashBalances(afterCreate.cashMovements);
+    expect(afterCreate.products.find((p) => p.id === cuia.id)?.stockQty).toBe(cuia.stockQty - 1);
+    expect(afterDownCash.balancePyg).toBe(beforeCash.balancePyg + 50000);
+
+    const createdAccount = afterCreate.creditAccounts[0];
+    expect(createdAccount.installments).toHaveLength(2);
+    expect(createdAccount.installments[0].amount).toBe(75000);
+
+    await repo.payCreditInstallment(createdAccount.installments[0].id, '2026-12-02', true);
+    const afterPay = await repo.loadAllData();
+    const afterPayCash = calculateCashBalances(afterPay.cashMovements);
+    expect(afterPayCash.balancePyg).toBe(beforeCash.balancePyg + 125000);
+
+    await repo.unpayCreditInstallment(createdAccount.installments[0].id);
+    const afterUnpay = await repo.loadAllData();
+    const afterUnpayCash = calculateCashBalances(afterUnpay.cashMovements);
+    expect(afterUnpayCash.balancePyg).toBe(beforeCash.balancePyg + 50000);
+
+    await repo.deleteCreditAccount(createdAccount.id);
+    const afterDelete = await repo.loadAllData();
+    expect(afterDelete.creditAccounts.some((a) => a.id === createdAccount.id)).toBe(false);
+  });
 });
