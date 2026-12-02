@@ -1,5 +1,5 @@
 -- MateGestão — Schema Completo do Supabase (2 usuários compartilhando a mesma base)
--- Execute este script no SQL Editor do seu projeto Supabase.
+-- Execute este script no SQL Editor do seu projeto Supabase (seguro para rodar em banco novo ou existente).
 
 create extension if not exists pgcrypto;
 
@@ -58,15 +58,20 @@ create table if not exists public.purchase_items (
   created_at timestamptz not null default now()
 );
 
--- 5. Vendas Avulsas e Kits / Sorteios
+-- 5. Vendas Avulsas e Kits / Sorteios (suporte a dupla moeda R$ + Gs.)
 create table if not exists public.sales (
   id uuid primary key default gen_random_uuid(),
   sale_date date not null default current_date,
   sale_type text not null check (sale_type in ('single', 'raffle')),
   title text,
   raffle_input_mode text check (raffle_input_mode in ('direct', 'numbers') or raffle_input_mode is null),
-  raffle_numbers_qty integer check (raffle_numbers_qty is null or raffle_numbers_qty > 0),
+  raffle_numbers_qty integer check (raffle_numbers_qty is null or raffle_numbers_qty >= 0),
   raffle_number_price_pyg bigint check (raffle_number_price_pyg is null or raffle_number_price_pyg >= 0),
+  raffle_numbers_brl_qty integer check (raffle_numbers_brl_qty is null or raffle_numbers_brl_qty >= 0),
+  raffle_number_price_brl numeric(12,2) check (raffle_number_price_brl is null or raffle_number_price_brl >= 0),
+  exchange_rate numeric(12,4),
+  received_pyg bigint not null default 0 check (received_pyg >= 0),
+  received_brl numeric(12,2) not null default 0 check (received_brl >= 0),
   reference_retail_pyg bigint not null default 0 check (reference_retail_pyg >= 0),
   total_cost_pyg bigint not null default 0 check (total_cost_pyg >= 0),
   total_revenue_pyg bigint not null default 0 check (total_revenue_pyg >= 0),
@@ -74,6 +79,13 @@ create table if not exists public.sales (
   created_by uuid default auth.uid() references auth.users(id),
   created_at timestamptz not null default now()
 );
+
+-- Migração segura para bancos já existentes
+alter table public.sales add column if not exists raffle_numbers_brl_qty integer;
+alter table public.sales add column if not exists raffle_number_price_brl numeric(12,2);
+alter table public.sales add column if not exists exchange_rate numeric(12,4);
+alter table public.sales add column if not exists received_pyg bigint not null default 0;
+alter table public.sales add column if not exists received_brl numeric(12,2) not null default 0;
 
 -- 6. Itens de Venda / Sorteio (baixa individual)
 create table if not exists public.sale_items (
@@ -88,11 +100,27 @@ create table if not exists public.sale_items (
   created_at timestamptz not null default now()
 );
 
+-- 7. Movimentações de Caixa (Real e Guarani + Conversões)
+create table if not exists public.cash_movements (
+  id uuid primary key default gen_random_uuid(),
+  movement_date date not null default current_date,
+  movement_type text not null check (movement_type in ('sale_in', 'purchase_out', 'exchange', 'manual_in', 'manual_out')),
+  delta_brl numeric(12,2) not null default 0,
+  delta_pyg bigint not null default 0,
+  exchange_rate numeric(12,4),
+  description text not null,
+  sale_id uuid references public.sales(id) on delete cascade,
+  purchase_order_id uuid references public.purchase_orders(id) on delete cascade,
+  created_by uuid default auth.uid() references auth.users(id),
+  created_at timestamptz not null default now()
+);
+
 -- Índices para performance
 create index if not exists purchase_items_order_idx on public.purchase_items (purchase_order_id);
 create index if not exists sale_items_sale_idx on public.sale_items (sale_id);
 create index if not exists purchase_orders_date_idx on public.purchase_orders (purchase_date desc, created_at desc);
 create index if not exists sales_date_idx on public.sales (sale_date desc, created_at desc);
+create index if not exists cash_movements_date_idx on public.cash_movements (movement_date desc, created_at desc);
 
 -- Habilitar Row Level Security (RLS) em todas as tabelas
 alter table public.app_settings enable row level security;
@@ -101,10 +129,9 @@ alter table public.purchase_orders enable row level security;
 alter table public.purchase_items enable row level security;
 alter table public.sales enable row level security;
 alter table public.sale_items enable row level security;
+alter table public.cash_movements enable row level security;
 
--- Políticas padrão: todos os usuários autenticados compartilham a mesma base
--- (Recomendação: desabilite "Allow new users to sign up" em Authentication -> Providers -> Email
---  no Painel do Supabase e crie manualmente apenas os 2 usuários permitidos.)
+-- Políticas padrão: os 2 usuários autenticados compartilham a mesma base
 drop policy if exists "authenticated_all_app_settings" on public.app_settings;
 create policy "authenticated_all_app_settings"
   on public.app_settings for all to authenticated
@@ -135,20 +162,19 @@ create policy "authenticated_all_sale_items"
   on public.sale_items for all to authenticated
   using (true) with check (true);
 
-/*
--- Opcional: Restrição extra por lista explícita dos 2 e-mails autorizados.
--- Substitua os e-mails e aplique nas políticas acima se quiser trava dupla no banco:
--- using (auth.jwt() ->> 'email' in ('usuario1@email.com', 'usuario2@email.com'))
--- with check (auth.jwt() ->> 'email' in ('usuario1@email.com', 'usuario2@email.com'))
-*/
+drop policy if exists "authenticated_all_cash_movements" on public.cash_movements;
+create policy "authenticated_all_cash_movements"
+  on public.cash_movements for all to authenticated
+  using (true) with check (true);
 
--- RPC Atômico: Registrar Pedido de Compra + Rateio de Frete + Autocadastro + Entrada no Estoque
+-- RPC Atômico: Registrar Pedido de Compra + Rateio de Frete + Autocadastro + Entrada no Estoque + Baixa opcional no Caixa R$
 create or replace function public.record_purchase_order(
   p_purchase_date date,
   p_exchange_rate numeric,
   p_freight_brl numeric,
   p_notes text,
-  p_items jsonb
+  p_items jsonb,
+  p_deduct_from_cash boolean default true
 )
 returns uuid
 language plpgsql
@@ -172,6 +198,7 @@ declare
   v_existing_stock integer;
   v_existing_cost bigint;
   v_new_cost_pyg bigint;
+  v_total_brl numeric(12,2);
 begin
   if p_exchange_rate is null or p_exchange_rate <= 0 then
     raise exception 'Cotação do Real deve ser maior que zero.';
@@ -185,7 +212,6 @@ begin
     raise exception 'Adicione ao menos um item ao pedido.';
   end if;
 
-  -- Passagem 1: calcula total de mercadorias e quantidade total para rateio
   for v_item in select * from jsonb_array_elements(p_items)
   loop
     v_product_name := trim(coalesce(v_item ->> 'product_name', ''));
@@ -199,6 +225,8 @@ begin
     v_merchandise_total_brl := v_merchandise_total_brl + round((v_qty * v_unit_price_brl)::numeric, 2);
     v_total_qty := v_total_qty + v_qty;
   end loop;
+
+  v_total_brl := v_merchandise_total_brl + p_freight_brl;
 
   insert into public.purchase_orders (
     purchase_date,
@@ -214,13 +242,12 @@ begin
     p_exchange_rate,
     p_freight_brl,
     v_merchandise_total_brl,
-    round((v_merchandise_total_brl + p_freight_brl) * p_exchange_rate)::bigint,
+    round(v_total_brl * p_exchange_rate)::bigint,
     nullif(trim(coalesce(p_notes, '')), ''),
     auth.uid()
   )
   returning id into v_order_id;
 
-  -- Passagem 2: rateia frete, converte para Gs., autocadastra/atualiza produto e grava item
   for v_item in select * from jsonb_array_elements(p_items)
   loop
     v_product_name := trim(v_item ->> 'product_name');
@@ -289,11 +316,34 @@ begin
     );
   end loop;
 
+  if coalesce(p_deduct_from_cash, true) and v_total_brl > 0 then
+    insert into public.cash_movements (
+      movement_date,
+      movement_type,
+      delta_brl,
+      delta_pyg,
+      exchange_rate,
+      description,
+      purchase_order_id,
+      created_by
+    )
+    values (
+      coalesce(p_purchase_date, current_date),
+      'purchase_out',
+      -v_total_brl,
+      0,
+      p_exchange_rate,
+      coalesce(nullif(trim(coalesce(p_notes, '')), ''), 'Compra de mercadoria (R$)'),
+      v_order_id,
+      auth.uid()
+    );
+  end if;
+
   return v_order_id;
 end;
 $$;
 
--- RPC Atômico: Registrar Venda Avulsa ou Kit/Sorteio com baixa individual de estoque
+-- RPC Atômico: Registrar Venda Avulsa ou Kit/Sorteio (R$ + Gs.) com baixa no estoque e entrada no Caixa
 create or replace function public.record_sale(
   p_sale_date date,
   p_sale_type text,
@@ -303,7 +353,12 @@ create or replace function public.record_sale(
   p_raffle_number_price_pyg bigint,
   p_reference_retail_pyg bigint,
   p_total_revenue_pyg bigint,
-  p_items jsonb
+  p_items jsonb,
+  p_raffle_numbers_brl_qty integer default null,
+  p_raffle_number_price_brl numeric default null,
+  p_exchange_rate numeric default null,
+  p_received_pyg bigint default 0,
+  p_received_brl numeric default 0
 )
 returns uuid
 language plpgsql
@@ -321,6 +376,7 @@ declare
   v_stock_qty integer;
   v_unit_cost_pyg bigint;
   v_total_cost_pyg bigint := 0;
+  v_clean_title text;
 begin
   if p_sale_type not in ('single', 'raffle') then
     raise exception 'Tipo de venda inválido.';
@@ -334,6 +390,8 @@ begin
     raise exception 'Selecione ao menos um item do estoque.';
   end if;
 
+  v_clean_title := nullif(trim(coalesce(p_title, '')), '');
+
   insert into public.sales (
     sale_date,
     sale_type,
@@ -341,6 +399,11 @@ begin
     raffle_input_mode,
     raffle_numbers_qty,
     raffle_number_price_pyg,
+    raffle_numbers_brl_qty,
+    raffle_number_price_brl,
+    exchange_rate,
+    received_pyg,
+    received_brl,
     reference_retail_pyg,
     total_cost_pyg,
     total_revenue_pyg,
@@ -350,10 +413,15 @@ begin
   values (
     coalesce(p_sale_date, current_date),
     p_sale_type,
-    nullif(trim(coalesce(p_title, '')), ''),
+    v_clean_title,
     p_raffle_input_mode,
     p_raffle_numbers_qty,
     p_raffle_number_price_pyg,
+    p_raffle_numbers_brl_qty,
+    p_raffle_number_price_brl,
+    p_exchange_rate,
+    coalesce(p_received_pyg, 0),
+    coalesce(p_received_brl, 0),
     coalesce(p_reference_retail_pyg, 0),
     0,
     p_total_revenue_pyg,
@@ -422,11 +490,34 @@ begin
       real_profit_pyg = p_total_revenue_pyg - v_total_cost_pyg
   where id = v_sale_id;
 
+  if coalesce(p_received_pyg, 0) > 0 or coalesce(p_received_brl, 0) > 0 then
+    insert into public.cash_movements (
+      movement_date,
+      movement_type,
+      delta_brl,
+      delta_pyg,
+      exchange_rate,
+      description,
+      sale_id,
+      created_by
+    )
+    values (
+      coalesce(p_sale_date, current_date),
+      'sale_in',
+      coalesce(p_received_brl, 0),
+      coalesce(p_received_pyg, 0),
+      p_exchange_rate,
+      coalesce(v_clean_title, case when p_sale_type = 'raffle' then 'Kit / Sorteio' else 'Venda avulsa' end),
+      v_sale_id,
+      auth.uid()
+    );
+  end if;
+
   return v_sale_id;
 end;
 $$;
 
--- RPC Atômico: Cancelar Venda/Sorteio e estornar estoque
+-- RPC Atômico: Cancelar Venda/Sorteio e estornar estoque (+ remove movimento do Caixa via cascade)
 create or replace function public.delete_sale_and_restore_stock(
   p_sale_id uuid
 )
@@ -454,5 +545,130 @@ begin
   end loop;
 
   delete from public.sales where id = p_sale_id;
+end;
+$$;
+
+-- RPC: Conversão/Transferência no Caixa (Gs. <-> R$) salvando a cotação efetiva
+create or replace function public.record_cash_exchange(
+  p_movement_date date,
+  p_direction text,
+  p_amount_pyg bigint,
+  p_amount_brl numeric,
+  p_description text default null
+)
+returns uuid
+language plpgsql
+security invoker
+set search_path = public
+as $$
+declare
+  v_id uuid;
+  v_rate numeric(12,4);
+  v_delta_brl numeric(12,2);
+  v_delta_pyg bigint;
+  v_desc text;
+begin
+  if p_direction not in ('pyg_to_brl', 'brl_to_pyg') then
+    raise exception 'Direção de conversão inválida.';
+  end if;
+
+  if p_amount_pyg is null or p_amount_pyg <= 0 or p_amount_brl is null or p_amount_brl <= 0 then
+    raise exception 'Informe valores maiores que zero em Gs. e em R$.';
+  end if;
+
+  v_rate := round((p_amount_pyg::numeric / p_amount_brl), 4);
+
+  if p_direction = 'pyg_to_brl' then
+    v_delta_pyg := -p_amount_pyg;
+    v_delta_brl := p_amount_brl;
+    v_desc := coalesce(nullif(trim(coalesce(p_description, '')), ''), 'Conversão Gs. → R$');
+  else
+    v_delta_pyg := p_amount_pyg;
+    v_delta_brl := -p_amount_brl;
+    v_desc := coalesce(nullif(trim(coalesce(p_description, '')), ''), 'Conversão R$ → Gs.');
+  end if;
+
+  insert into public.cash_movements (
+    movement_date,
+    movement_type,
+    delta_brl,
+    delta_pyg,
+    exchange_rate,
+    description,
+    created_by
+  )
+  values (
+    coalesce(p_movement_date, current_date),
+    'exchange',
+    v_delta_brl,
+    v_delta_pyg,
+    v_rate,
+    v_desc,
+    auth.uid()
+  )
+  returning id into v_id;
+
+  return v_id;
+end;
+$$;
+
+-- RPC: Lançamento manual no Caixa (aporte ou retirada em R$ ou Gs.)
+create or replace function public.record_manual_cash_movement(
+  p_movement_date date,
+  p_movement_type text,
+  p_currency text,
+  p_amount numeric,
+  p_description text
+)
+returns uuid
+language plpgsql
+security invoker
+set search_path = public
+as $$
+declare
+  v_id uuid;
+  v_sign integer;
+  v_delta_brl numeric(12,2) := 0;
+  v_delta_pyg bigint := 0;
+begin
+  if p_movement_type not in ('manual_in', 'manual_out') then
+    raise exception 'Tipo de movimentação manual inválido.';
+  end if;
+
+  if p_currency not in ('BRL', 'PYG') then
+    raise exception 'Moeda inválida.';
+  end if;
+
+  if p_amount is null or p_amount <= 0 then
+    raise exception 'Valor deve ser maior que zero.';
+  end if;
+
+  v_sign := case when p_movement_type = 'manual_in' then 1 else -1 end;
+
+  if p_currency = 'BRL' then
+    v_delta_brl := round((p_amount * v_sign)::numeric, 2);
+  else
+    v_delta_pyg := round(p_amount)::bigint * v_sign;
+  end if;
+
+  insert into public.cash_movements (
+    movement_date,
+    movement_type,
+    delta_brl,
+    delta_pyg,
+    description,
+    created_by
+  )
+  values (
+    coalesce(p_movement_date, current_date),
+    p_movement_type,
+    v_delta_brl,
+    v_delta_pyg,
+    coalesce(nullif(trim(coalesce(p_description, '')), ''), 'Movimento manual'),
+    auth.uid()
+  )
+  returning id into v_id;
+
+  return v_id;
 end;
 $$;

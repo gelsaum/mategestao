@@ -12,6 +12,7 @@ import {
   calculatePurchaseAllocation,
   formatBrl,
   formatGs,
+  getLocalTodayIso,
   normalizeProductName,
   parseDecimalInput,
   parseIntegerInput,
@@ -21,17 +22,14 @@ import type { PurchaseItemDraft } from '../../types/domain';
 import { ProductCombobox } from './ProductCombobox';
 import { PurchaseHistoryCard } from './PurchaseHistoryCard';
 
-function todayIso(): string {
-  return new Date().toISOString().slice(0, 10);
-}
-
 export function ComprasTab() {
   const { products, purchaseOrders, settings, submitPurchaseOrder, showToast } = useApp();
 
-  const [purchaseDate, setPurchaseDate] = useState(todayIso);
+  const [purchaseDate, setPurchaseDate] = useState(getLocalTodayIso);
   const [exchangeRateRaw, setExchangeRateRaw] = useState('1400');
   const [freightRaw, setFreightRaw] = useState('0');
   const [notes, setNotes] = useState('');
+  const [deductFromCash, setDeductFromCash] = useState(true);
   const [rateInfo, setRateInfo] = useState<string | null>(null);
   const [fetchingRate, setFetchingRate] = useState(false);
 
@@ -123,6 +121,7 @@ export function ComprasTab() {
         exchangeRate,
         freightBrl: Math.max(0, freightBrl),
         notes: notes.trim() || undefined,
+        deductFromCash,
         items: draftItems.map((item) => ({
           productName: item.productName,
           quantity: item.quantity,
@@ -394,6 +393,16 @@ export function ComprasTab() {
                   </span>
                 </div>
               </div>
+
+              <label className="flex items-center gap-2 px-1 pt-0.5 text-xs font-semibold text-stone-700 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={deductFromCash}
+                  onChange={(e) => setDeductFromCash(e.target.checked)}
+                  className="w-4 h-4 rounded accent-[#155E42]"
+                />
+                <span>Descontar total em R$ do Caixa ({formatBrl(allocation.totalBrl)})</span>
+              </label>
             </div>
           )}
 

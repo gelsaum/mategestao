@@ -1,5 +1,6 @@
 import type {
   AppSettings,
+  CashMovement,
   PurchaseItemCalculated,
   PurchaseItemDraft,
   RaffleInputMode,
@@ -27,6 +28,46 @@ export interface PurchaseAllocationSummary {
   freightBrl: number;
   totalBrl: number;
   totalCostPyg: number;
+}
+
+function pad2(value: number): string {
+  return String(value).padStart(2, '0');
+}
+
+export function getLocalTodayIso(date: Date = new Date()): string {
+  const year = date.getFullYear();
+  const month = pad2(date.getMonth() + 1);
+  const day = pad2(date.getDate());
+  return `${year}-${month}-${day}`;
+}
+
+export function getCurrentMonthStartIso(date: Date = new Date()): string {
+  const year = date.getFullYear();
+  const month = pad2(date.getMonth() + 1);
+  return `${year}-${month}-01`;
+}
+
+export function getDaysAgoIso(days: number, date: Date = new Date()): string {
+  const copy = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  copy.setDate(copy.getDate() - Math.max(0, days));
+  return getLocalTodayIso(copy);
+}
+
+export function isDateInRange(isoDate: string, startDate: string, endDate: string): boolean {
+  if (!isoDate) return false;
+  if (startDate && isoDate < startDate) return false;
+  if (endDate && isoDate > endDate) return false;
+  return true;
+}
+
+export function calculateImpliedRate(pygAmount: number, brlAmount: number): number | null {
+  if (!Number.isFinite(pygAmount) || !Number.isFinite(brlAmount)) {
+    return null;
+  }
+  if (pygAmount <= 0 || brlAmount <= 0) {
+    return null;
+  }
+  return Number((pygAmount / brlAmount).toFixed(4));
 }
 
 export function normalizeProductName(name: string): string {
@@ -184,17 +225,26 @@ export function calculateWeightedAverageCost(
 export interface RaffleSummaryResult {
   totalCostPyg: number;
   referenceRetailPyg: number;
+  receivedPyg: number;
+  receivedBrl: number;
+  brlConvertedToPyg: number;
   totalRevenuePyg: number;
   realProfitPyg: number;
   deltaVsRetailPyg: number;
+  effectiveExchangeRate: number;
+  isImpliedRate: boolean;
 }
 
 export function calculateRaffleSummary(params: {
   items: Array<{ quantity: number; unitCostPyg: number; unitReferencePricePyg: number }>;
   inputMode: RaffleInputMode;
-  directRevenuePyg: number;
-  numbersQty: number;
-  numberPricePyg: number;
+  directPyg?: number;
+  directBrl?: number;
+  numbersPygQty?: number;
+  numberPricePyg?: number;
+  numbersBrlQty?: number;
+  numberPriceBrl?: number;
+  fallbackExchangeRate?: number;
 }): RaffleSummaryResult {
   const totalCostPyg = params.items.reduce(
     (sum, item) => sum + Math.max(0, item.quantity) * Math.max(0, item.unitCostPyg),
@@ -205,20 +255,64 @@ export function calculateRaffleSummary(params: {
     0
   );
 
-  const totalRevenuePyg =
-    params.inputMode === 'numbers'
-      ? Math.max(0, Math.round(params.numbersQty)) * Math.max(0, Math.round(params.numberPricePyg))
-      : Math.max(0, Math.round(params.directRevenuePyg));
+  const fallbackRate =
+    params.fallbackExchangeRate && Number.isFinite(params.fallbackExchangeRate)
+      ? Math.max(0, params.fallbackExchangeRate)
+      : 0;
 
+  let receivedPyg = 0;
+  let receivedBrl = 0;
+  let impliedRate: number | null = null;
+
+  if (params.inputMode === 'numbers') {
+    const qtyPyg = Math.max(0, Math.round(params.numbersPygQty ?? 0));
+    const pricePyg = Math.max(0, Math.round(params.numberPricePyg ?? 0));
+    const qtyBrl = Math.max(0, Math.round(params.numbersBrlQty ?? 0));
+    const priceBrl = Math.max(0, params.numberPriceBrl ?? 0);
+
+    receivedPyg = qtyPyg * pricePyg;
+    receivedBrl = Number((qtyBrl * priceBrl).toFixed(2));
+    impliedRate = calculateImpliedRate(pricePyg, priceBrl);
+  } else {
+    receivedPyg = Math.max(0, Math.round(params.directPyg ?? 0));
+    receivedBrl = Number(Math.max(0, params.directBrl ?? 0).toFixed(2));
+  }
+
+  const effectiveExchangeRate = impliedRate ?? fallbackRate;
+  const brlConvertedToPyg = Math.round(receivedBrl * effectiveExchangeRate);
+  const totalRevenuePyg = receivedPyg + brlConvertedToPyg;
   const realProfitPyg = totalRevenuePyg - totalCostPyg;
   const deltaVsRetailPyg = totalRevenuePyg - referenceRetailPyg;
 
   return {
     totalCostPyg,
     referenceRetailPyg,
+    receivedPyg,
+    receivedBrl,
+    brlConvertedToPyg,
     totalRevenuePyg,
     realProfitPyg,
     deltaVsRetailPyg,
+    effectiveExchangeRate,
+    isImpliedRate: Boolean(impliedRate && params.inputMode === 'numbers'),
+  };
+}
+
+export function calculateCashBalances(movements: CashMovement[]): {
+  balanceBrl: number;
+  balancePyg: number;
+} {
+  let balanceBrl = 0;
+  let balancePyg = 0;
+
+  for (const mov of movements) {
+    balanceBrl += Number.isFinite(mov.deltaBrl) ? mov.deltaBrl : 0;
+    balancePyg += Number.isFinite(mov.deltaPyg) ? mov.deltaPyg : 0;
+  }
+
+  return {
+    balanceBrl: Number(balanceBrl.toFixed(2)),
+    balancePyg: Math.round(balancePyg),
   };
 }
 
@@ -238,17 +332,22 @@ export function formatBrl(value: number): string {
   });
 }
 
+export function formatRate(rate: number): string {
+  const safe = Number.isFinite(rate) ? rate : 0;
+  return safe.toLocaleString('pt-BR', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+}
+
 export function parseDecimalInput(raw: string): number {
   const trimmed = raw.trim();
   if (!trimmed) {
     return 0;
   }
 
-  // Handle pt-BR ("1.234,56") and standard ("1234.56") formats cleanly
   const hasComma = trimmed.includes(',');
-  const normalized = hasComma
-    ? trimmed.replace(/\./g, '').replace(',', '.')
-    : trimmed;
+  const normalized = hasComma ? trimmed.replace(/\./g, '').replace(',', '.') : trimmed;
 
   const parsed = Number(normalized);
   return Number.isFinite(parsed) ? parsed : 0;

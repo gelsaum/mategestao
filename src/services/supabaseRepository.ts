@@ -4,6 +4,10 @@ import type {
   AppDataBundle,
   AppSettings,
   AuthUser,
+  CashMovement,
+  CashMovementType,
+  CreateCashExchangeInput,
+  CreateManualCashMovementInput,
   CreatePurchaseOrderInput,
   CreateSaleInput,
   PricingMode,
@@ -84,12 +88,30 @@ interface RawSaleRow {
   raffle_input_mode: string | null;
   raffle_numbers_qty: number | null;
   raffle_number_price_pyg: number | string | null;
+  raffle_numbers_brl_qty: number | null;
+  raffle_number_price_brl: number | string | null;
+  exchange_rate: number | string | null;
+  received_pyg: number | string | null;
+  received_brl: number | string | null;
   reference_retail_pyg: number | string;
   total_cost_pyg: number | string;
   total_revenue_pyg: number | string;
   real_profit_pyg: number | string;
   created_at: string;
   sale_items?: RawSaleItemRow[];
+}
+
+interface RawCashMovementRow {
+  id: string;
+  movement_date: string;
+  movement_type: string;
+  delta_brl: number | string;
+  delta_pyg: number | string;
+  exchange_rate: number | string | null;
+  description: string;
+  sale_id: string | null;
+  purchase_order_id: string | null;
+  created_at: string;
 }
 
 export class SupabaseRepository implements DataRepository {
@@ -144,7 +166,7 @@ export class SupabaseRepository implements DataRepository {
   }
 
   async loadAllData(): Promise<AppDataBundle> {
-    const [settingsRes, productsRes, ordersRes, salesRes] = await Promise.all([
+    const [settingsRes, productsRes, ordersRes, salesRes, cashRes] = await Promise.all([
       this.client.from('app_settings').select('*').eq('id', 1).maybeSingle(),
       this.client.from('products').select('*').order('name', { ascending: true }),
       this.client
@@ -157,12 +179,18 @@ export class SupabaseRepository implements DataRepository {
         .select('*, sale_items(*)')
         .order('sale_date', { ascending: false })
         .order('created_at', { ascending: false }),
+      this.client
+        .from('cash_movements')
+        .select('*')
+        .order('movement_date', { ascending: false })
+        .order('created_at', { ascending: false }),
     ]);
 
     if (settingsRes.error) throw new Error(settingsRes.error.message);
     if (productsRes.error) throw new Error(productsRes.error.message);
     if (ordersRes.error) throw new Error(ordersRes.error.message);
     if (salesRes.error) throw new Error(salesRes.error.message);
+    if (cashRes.error) throw new Error(cashRes.error.message);
 
     const rawSettings = settingsRes.data as RawSettingsRow | null;
     const settings: AppSettings = rawSettings
@@ -209,33 +237,60 @@ export class SupabaseRepository implements DataRepository {
       })
     );
 
-    const sales: Sale[] = ((salesRes.data ?? []) as RawSaleRow[]).map((row) => ({
-      id: row.id,
-      saleDate: row.sale_date,
-      saleType: (row.sale_type === 'raffle' ? 'raffle' : 'single') as SaleType,
-      title: row.title ?? undefined,
-      raffleInputMode: (row.raffle_input_mode as RaffleInputMode | null) ?? null,
-      raffleNumbersQty: row.raffle_numbers_qty ?? null,
-      raffleNumberPricePyg:
-        row.raffle_number_price_pyg !== null ? Number(row.raffle_number_price_pyg) : null,
-      referenceRetailPyg: Number(row.reference_retail_pyg),
-      totalCostPyg: Number(row.total_cost_pyg),
-      totalRevenuePyg: Number(row.total_revenue_pyg),
-      realProfitPyg: Number(row.real_profit_pyg),
-      createdAt: row.created_at,
-      items: (row.sale_items ?? []).map((item) => ({
-        id: item.id,
-        productId: item.product_id,
-        productName: item.product_name,
-        quantity: Number(item.quantity),
-        unitCostPyg: Number(item.unit_cost_pyg),
-        unitReferencePricePyg: Number(item.unit_reference_price_pyg),
-        unitSoldPricePyg:
-          item.unit_sold_price_pyg !== null ? Number(item.unit_sold_price_pyg) : null,
-      })),
-    }));
+    const sales: Sale[] = ((salesRes.data ?? []) as RawSaleRow[]).map((row) => {
+      const totalRev = Number(row.total_revenue_pyg);
+      const recPyg = row.received_pyg != null ? Number(row.received_pyg) : totalRev;
+      const recBrl = row.received_brl != null ? Number(row.received_brl) : 0;
 
-    return { settings, products, purchaseOrders, sales };
+      return {
+        id: row.id,
+        saleDate: row.sale_date,
+        saleType: (row.sale_type === 'raffle' ? 'raffle' : 'single') as SaleType,
+        title: row.title ?? undefined,
+        raffleInputMode: (row.raffle_input_mode as RaffleInputMode | null) ?? null,
+        raffleNumbersQty: row.raffle_numbers_qty ?? null,
+        raffleNumberPricePyg:
+          row.raffle_number_price_pyg !== null ? Number(row.raffle_number_price_pyg) : null,
+        raffleNumbersBrlQty: row.raffle_numbers_brl_qty ?? null,
+        raffleNumberPriceBrl:
+          row.raffle_number_price_brl != null ? Number(row.raffle_number_price_brl) : null,
+        exchangeRate: row.exchange_rate != null ? Number(row.exchange_rate) : null,
+        receivedPyg: recPyg,
+        receivedBrl: recBrl,
+        referenceRetailPyg: Number(row.reference_retail_pyg),
+        totalCostPyg: Number(row.total_cost_pyg),
+        totalRevenuePyg: totalRev,
+        realProfitPyg: Number(row.real_profit_pyg),
+        createdAt: row.created_at,
+        items: (row.sale_items ?? []).map((item) => ({
+          id: item.id,
+          productId: item.product_id,
+          productName: item.product_name,
+          quantity: Number(item.quantity),
+          unitCostPyg: Number(item.unit_cost_pyg),
+          unitReferencePricePyg: Number(item.unit_reference_price_pyg),
+          unitSoldPricePyg:
+            item.unit_sold_price_pyg !== null ? Number(item.unit_sold_price_pyg) : null,
+        })),
+      };
+    });
+
+    const cashMovements: CashMovement[] = ((cashRes.data ?? []) as RawCashMovementRow[]).map(
+      (row) => ({
+        id: row.id,
+        movementDate: row.movement_date,
+        movementType: row.movement_type as CashMovementType,
+        deltaBrl: Number(row.delta_brl),
+        deltaPyg: Number(row.delta_pyg),
+        exchangeRate: row.exchange_rate != null ? Number(row.exchange_rate) : null,
+        description: row.description,
+        saleId: row.sale_id,
+        purchaseOrderId: row.purchase_order_id,
+        createdAt: row.created_at,
+      })
+    );
+
+    return { settings, products, purchaseOrders, sales, cashMovements };
   }
 
   async updateSettings(settings: AppSettings): Promise<AppSettings> {
@@ -280,6 +335,7 @@ export class SupabaseRepository implements DataRepository {
         quantity: item.quantity,
         unit_price_brl: item.unitPriceBrl,
       })),
+      p_deduct_from_cash: input.deductFromCash ?? true,
     });
 
     if (error) {
@@ -303,6 +359,11 @@ export class SupabaseRepository implements DataRepository {
         unit_reference_price_pyg: item.unitReferencePricePyg,
         unit_sold_price_pyg: item.unitSoldPricePyg ?? null,
       })),
+      p_raffle_numbers_brl_qty: input.raffleNumbersBrlQty ?? null,
+      p_raffle_number_price_brl: input.raffleNumberPriceBrl ?? null,
+      p_exchange_rate: input.exchangeRate ?? null,
+      p_received_pyg: input.receivedPyg,
+      p_received_brl: input.receivedBrl,
     });
 
     if (error) {
@@ -314,6 +375,43 @@ export class SupabaseRepository implements DataRepository {
     const { error } = await this.client.rpc('delete_sale_and_restore_stock', {
       p_sale_id: saleId,
     });
+    if (error) {
+      throw new Error(error.message);
+    }
+  }
+
+  async createCashExchange(input: CreateCashExchangeInput): Promise<void> {
+    const { error } = await this.client.rpc('record_cash_exchange', {
+      p_movement_date: input.movementDate,
+      p_direction: input.direction,
+      p_amount_pyg: Math.round(input.amountPyg),
+      p_amount_brl: Number(input.amountBrl.toFixed(2)),
+      p_description: input.description ?? null,
+    });
+    if (error) {
+      throw new Error(error.message);
+    }
+  }
+
+  async createManualCashMovement(input: CreateManualCashMovementInput): Promise<void> {
+    const { error } = await this.client.rpc('record_manual_cash_movement', {
+      p_movement_date: input.movementDate,
+      p_movement_type: input.movementType,
+      p_currency: input.currency,
+      p_amount: input.amount,
+      p_description: input.description,
+    });
+    if (error) {
+      throw new Error(error.message);
+    }
+  }
+
+  async deleteCashMovement(movementId: string): Promise<void> {
+    const { error } = await this.client
+      .from('cash_movements')
+      .delete()
+      .eq('id', movementId)
+      .in('movement_type', ['exchange', 'manual_in', 'manual_out']);
     if (error) {
       throw new Error(error.message);
     }

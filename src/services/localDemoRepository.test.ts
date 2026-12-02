@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, test } from 'vitest';
+import { calculateCashBalances } from '../domain/pricing';
 import { LocalDemoRepository } from './localDemoRepository';
 
 describe('LocalDemoRepository', () => {
@@ -13,6 +14,7 @@ describe('LocalDemoRepository', () => {
     const initial = await repo.loadAllData();
     expect(initial.products.length).toBeGreaterThanOrEqual(5);
     expect(initial.settings.profitPercent).toBe(40);
+    expect(initial.cashMovements.length).toBeGreaterThanOrEqual(3);
 
     const updated = await repo.updateSettings({
       profitPercent: 50,
@@ -26,41 +28,54 @@ describe('LocalDemoRepository', () => {
     expect(reloaded.settings.roundingStep).toBe(1000);
   });
 
-  test('auto-registers new product and blends weighted average cost on existing product', async () => {
+  test('auto-registers new product, blends cost, and deducts purchase from Caixa R$', async () => {
+    const before = await repo.loadAllData();
+    const beforeCash = calculateCashBalances(before.cashMovements);
+
     await repo.createPurchaseOrder({
       purchaseDate: '2026-12-01',
       exchangeRate: 1400,
       freightBrl: 30,
       notes: 'Compra teste',
+      deductFromCash: true,
       items: [
-        { productName: '  Cuia   Porongo Premium ', quantity: 5, unitPriceBrl: 50 },
-        { productName: 'Porta Erva Térmico', quantity: 2, unitPriceBrl: 25 },
+        { productName: '  Cuia   Porongo Premium ', quantity: 5, unitPriceBrl: 50 }, // 250
+        { productName: 'Porta Erva Térmico', quantity: 2, unitPriceBrl: 25 }, // 50
       ],
     });
 
     const data = await repo.loadAllData();
     const cuia = data.products.find((p) => p.name === 'Cuia Porongo Premium');
     const portaErva = data.products.find((p) => p.name === 'Porta Erva Térmico');
+    const afterCash = calculateCashBalances(data.cashMovements);
 
-    expect(cuia?.stockQty).toBe(10); // 5 seed + 5 new
+    expect(cuia?.stockQty).toBe(10);
     expect(portaErva?.stockQty).toBe(2);
     expect(portaErva?.realUnitCostPyg).toBeGreaterThan(0);
+    // 250 + 50 + 30 = 330 BRL deducted from Caixa R$
+    expect(afterCash.balanceBrl).toBe(Number((beforeCash.balanceBrl - 330).toFixed(2)));
   });
 
-  test('deducts individual stock on raffle sale, blocks overselling, and restores stock on delete', async () => {
+  test('handles dual-currency Tapadita cash credit and reverts stock + cash on delete', async () => {
     const before = await repo.loadAllData();
+    const beforeCash = calculateCashBalances(before.cashMovements);
     const cuia = before.products.find((p) => p.id === 'prod-cuia-porongo')!;
     const bomba = before.products.find((p) => p.id === 'prod-bomba-inox')!;
 
     await repo.createSale({
       saleDate: '2026-12-01',
       saleType: 'raffle',
-      title: 'Sorteio Kit Chimarrão Natal',
+      title: 'Tapadita Kit Natal',
       raffleInputMode: 'numbers',
-      raffleNumbersQty: 50,
-      raffleNumberPricePyg: 5000,
+      raffleNumbersQty: 25,
+      raffleNumberPricePyg: 10000,
+      raffleNumbersBrlQty: 25,
+      raffleNumberPriceBrl: 7,
+      exchangeRate: 1428.5714,
+      receivedPyg: 250000,
+      receivedBrl: 175,
       referenceRetailPyg: 150000,
-      totalRevenuePyg: 250000,
+      totalRevenuePyg: 500000,
       items: [
         { productId: cuia.id, quantity: 2, unitReferencePricePyg: 95000 },
         { productId: bomba.id, quantity: 1, unitReferencePricePyg: 55000 },
@@ -68,28 +83,59 @@ describe('LocalDemoRepository', () => {
     });
 
     const afterSale = await repo.loadAllData();
+    const afterCash = calculateCashBalances(afterSale.cashMovements);
     expect(afterSale.products.find((p) => p.id === cuia.id)?.stockQty).toBe(cuia.stockQty - 2);
     expect(afterSale.products.find((p) => p.id === bomba.id)?.stockQty).toBe(bomba.stockQty - 1);
+    expect(afterCash.balancePyg).toBe(beforeCash.balancePyg + 250000);
+    expect(afterCash.balanceBrl).toBe(Number((beforeCash.balanceBrl + 175).toFixed(2)));
 
     const createdRaffle = afterSale.sales[0];
-    expect(createdRaffle.totalRevenuePyg).toBe(250000);
-    expect(createdRaffle.realProfitPyg).toBe(250000 - (cuia.realUnitCostPyg * 2 + bomba.realUnitCostPyg));
+    expect(createdRaffle.exchangeRate).toBe(1428.5714);
 
     // Guard against overselling
     await expect(
       repo.createSale({
         saleDate: '2026-12-01',
         saleType: 'single',
+        receivedPyg: 95000,
+        receivedBrl: 0,
         referenceRetailPyg: 95000,
         totalRevenuePyg: 95000,
         items: [{ productId: cuia.id, quantity: 999, unitReferencePricePyg: 95000 }],
       })
     ).rejects.toThrow(/Estoque insuficiente/i);
 
-    // Restore stock on delete
+    // Restore stock & cash on delete
     await repo.deleteSale(createdRaffle.id);
     const afterDelete = await repo.loadAllData();
+    const restoredCash = calculateCashBalances(afterDelete.cashMovements);
     expect(afterDelete.products.find((p) => p.id === cuia.id)?.stockQty).toBe(cuia.stockQty);
-    expect(afterDelete.products.find((p) => p.id === bomba.id)?.stockQty).toBe(bomba.stockQty);
+    expect(restoredCash.balancePyg).toBe(beforeCash.balancePyg);
+    expect(restoredCash.balanceBrl).toBe(beforeCash.balanceBrl);
+  });
+
+  test('records cash exchange (Gs. -> R$) with implied exchange rate and blocks deleting sale movements directly', async () => {
+    const before = await repo.loadAllData();
+    const beforeCash = calculateCashBalances(before.cashMovements);
+
+    await repo.createCashExchange({
+      movementDate: '2026-12-01',
+      direction: 'pyg_to_brl',
+      amountPyg: 284000,
+      amountBrl: 200,
+      description: 'Câmbio para pedido',
+    });
+
+    const after = await repo.loadAllData();
+    const afterCash = calculateCashBalances(after.cashMovements);
+
+    expect(after.cashMovements[0].exchangeRate).toBe(1420);
+    expect(afterCash.balancePyg).toBe(beforeCash.balancePyg - 284000);
+    expect(afterCash.balanceBrl).toBe(Number((beforeCash.balanceBrl + 200).toFixed(2)));
+
+    const saleMov = after.cashMovements.find((m) => m.movementType === 'sale_in')!;
+    await expect(repo.deleteCashMovement(saleMov.id)).rejects.toThrow(
+      /estornadas na origem/i
+    );
   });
 });

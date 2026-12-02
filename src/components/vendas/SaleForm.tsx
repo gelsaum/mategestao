@@ -1,12 +1,26 @@
-import { ArrowRight, Layers, Plus, ShoppingCart, Ticket, Trash2 } from 'lucide-react';
+import {
+  ArrowRight,
+  Globe,
+  Layers,
+  Loader2,
+  Plus,
+  ShoppingCart,
+  Ticket,
+  Trash2,
+} from 'lucide-react';
 import { useMemo, useState, type FormEvent } from 'react';
 import { useApp } from '../../context/AppContext';
 import {
   calculateProductPricing,
   calculateRaffleSummary,
+  formatBrl,
   formatGs,
+  formatRate,
+  getLocalTodayIso,
+  parseDecimalInput,
   parseIntegerInput,
 } from '../../domain/pricing';
+import { fetchBrlToPygRate } from '../../services/exchangeRate';
 import type { RaffleInputMode, SaleType } from '../../types/domain';
 
 interface DraftSaleLine {
@@ -16,9 +30,7 @@ interface DraftSaleLine {
   unitSoldPricePyg: number;
 }
 
-function todayIso(): string {
-  return new Date().toISOString().slice(0, 10);
-}
+type SinglePaymentCurrency = 'PYG' | 'BRL' | 'MIXED';
 
 interface SaleFormProps {
   onComplete: () => void;
@@ -33,20 +45,36 @@ export function SaleForm({ onComplete }: SaleFormProps) {
   );
 
   const [saleType, setSaleType] = useState<SaleType>('single');
-  const [saleDate, setSaleDate] = useState(todayIso);
+  const [saleDate, setSaleDate] = useState(getLocalTodayIso);
   const [title, setTitle] = useState('');
 
-  // Kit/Raffle revenue mode
+  // Cotação para vendas / kits em R$
+  const [exchangeRateRaw, setExchangeRateRaw] = useState('1400');
+  const [fetchingRate, setFetchingRate] = useState(false);
+
+  // Venda Avulsa payment currency
+  const [singleCurrency, setSingleCurrency] = useState<SinglePaymentCurrency>('PYG');
+  const [singleBrlOverrideRaw, setSingleBrlOverrideRaw] = useState('');
+  const [singleMixedPygRaw, setSingleMixedPygRaw] = useState('');
+  const [singleMixedBrlRaw, setSingleMixedBrlRaw] = useState('');
+
+  // Kit/Tapadita revenue mode (suporte R$ + Gs.)
   const [raffleInputMode, setRaffleInputMode] = useState<RaffleInputMode>('numbers');
-  const [directRevenueRaw, setDirectRevenueRaw] = useState('');
-  const [numbersQtyRaw, setNumbersQtyRaw] = useState('50');
-  const [numberPriceRaw, setNumberPriceRaw] = useState('5000');
+  const [directPygRaw, setDirectPygRaw] = useState('');
+  const [directBrlRaw, setDirectBrlRaw] = useState('');
+
+  const [numbersPygQtyRaw, setNumbersPygQtyRaw] = useState('25');
+  const [numberPricePygRaw, setNumberPricePygRaw] = useState('10000');
+  const [numbersBrlQtyRaw, setNumbersBrlQtyRaw] = useState('25');
+  const [numberPriceBrlRaw, setNumberPriceBrlRaw] = useState('7');
 
   // Line builder
   const [selectedProductId, setSelectedProductId] = useState('');
   const [lineQtyRaw, setLineQtyRaw] = useState('1');
   const [lines, setLines] = useState<DraftSaleLine[]>([]);
   const [submitting, setSubmitting] = useState(false);
+
+  const exchangeRate = parseDecimalInput(exchangeRateRaw);
 
   const productMap = useMemo(
     () => new Map(products.map((p) => [p.id, p])),
@@ -60,6 +88,20 @@ export function SaleForm({ onComplete }: SaleFormProps) {
     }
     return map;
   }, [lines]);
+
+  async function handleSuggestRate() {
+    setFetchingRate(true);
+    try {
+      const quote = await fetchBrlToPygRate();
+      setExchangeRateRaw(String(quote.rate));
+      showToast(`Cotação sugerida: ${quote.rate.toLocaleString('pt-BR')} Gs.`, 'info');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Erro ao consultar câmbio.';
+      showToast(msg, 'error');
+    } finally {
+      setFetchingRate(false);
+    }
+  }
 
   function handleAddLine() {
     const targetId = selectedProductId || availableProducts[0]?.id;
@@ -148,17 +190,56 @@ export function SaleForm({ onComplete }: SaleFormProps) {
       (sum, l) => sum + l.quantity * l.unitReferencePricePyg,
       0
     );
-    const totalRevenuePyg = enrichedLines.reduce(
+    const itemsPygTotal = enrichedLines.reduce(
       (sum, l) => sum + l.quantity * l.unitSoldPricePyg,
       0
     );
+
+    const safeRate = exchangeRate > 0 ? exchangeRate : 0;
+
+    let receivedPyg = 0;
+    let receivedBrl = 0;
+    let totalRevenuePyg = 0;
+    let usedRate: number | null = null;
+
+    if (singleCurrency === 'PYG') {
+      receivedPyg = itemsPygTotal;
+      receivedBrl = 0;
+      totalRevenuePyg = itemsPygTotal;
+    } else if (singleCurrency === 'BRL') {
+      const suggestedBrl = safeRate > 0 ? Number((itemsPygTotal / safeRate).toFixed(2)) : 0;
+      const customBrl = singleBrlOverrideRaw.trim()
+        ? parseDecimalInput(singleBrlOverrideRaw)
+        : suggestedBrl;
+      receivedBrl = Number(Math.max(0, customBrl).toFixed(2));
+      receivedPyg = 0;
+      usedRate = safeRate > 0 ? safeRate : null;
+      totalRevenuePyg = Math.round(receivedBrl * safeRate);
+    } else {
+      receivedPyg = parseIntegerInput(singleMixedPygRaw);
+      receivedBrl = Number(Math.max(0, parseDecimalInput(singleMixedBrlRaw)).toFixed(2));
+      usedRate = receivedBrl > 0 && safeRate > 0 ? safeRate : null;
+      totalRevenuePyg = receivedPyg + Math.round(receivedBrl * safeRate);
+    }
+
     return {
       totalCostPyg,
       referenceRetailPyg,
+      itemsPygTotal,
+      receivedPyg,
+      receivedBrl,
       totalRevenuePyg,
       realProfitPyg: totalRevenuePyg - totalCostPyg,
+      usedRate,
     };
-  }, [enrichedLines]);
+  }, [
+    enrichedLines,
+    singleCurrency,
+    singleBrlOverrideRaw,
+    singleMixedPygRaw,
+    singleMixedBrlRaw,
+    exchangeRate,
+  ]);
 
   const raffleSummary = useMemo(() => {
     return calculateRaffleSummary({
@@ -168,13 +249,30 @@ export function SaleForm({ onComplete }: SaleFormProps) {
         unitReferencePricePyg: l.unitReferencePricePyg,
       })),
       inputMode: raffleInputMode,
-      directRevenuePyg: parseIntegerInput(directRevenueRaw),
-      numbersQty: parseIntegerInput(numbersQtyRaw),
-      numberPricePyg: parseIntegerInput(numberPriceRaw),
+      directPyg: parseIntegerInput(directPygRaw),
+      directBrl: parseDecimalInput(directBrlRaw),
+      numbersPygQty: parseIntegerInput(numbersPygQtyRaw),
+      numberPricePyg: parseIntegerInput(numberPricePygRaw),
+      numbersBrlQty: parseIntegerInput(numbersBrlQtyRaw),
+      numberPriceBrl: parseDecimalInput(numberPriceBrlRaw),
+      fallbackExchangeRate: exchangeRate,
     });
-  }, [enrichedLines, raffleInputMode, directRevenueRaw, numbersQtyRaw, numberPriceRaw]);
+  }, [
+    enrichedLines,
+    raffleInputMode,
+    directPygRaw,
+    directBrlRaw,
+    numbersPygQtyRaw,
+    numberPricePygRaw,
+    numbersBrlQtyRaw,
+    numberPriceBrlRaw,
+    exchangeRate,
+  ]);
 
   const activeSummary = saleType === 'raffle' ? raffleSummary : singleSummary;
+  const needsManualRate =
+    (saleType === 'single' && singleCurrency !== 'PYG') ||
+    (saleType === 'raffle' && !raffleSummary.isImpliedRate && raffleSummary.receivedBrl > 0);
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
@@ -183,10 +281,22 @@ export function SaleForm({ onComplete }: SaleFormProps) {
       return;
     }
 
-    if (saleType === 'raffle' && raffleSummary.totalRevenuePyg <= 0) {
-      showToast('Informe o valor arrecadado ou os números do sorteio.', 'error');
+    if (needsManualRate && exchangeRate <= 0) {
+      showToast('Informe a cotação R$ → Gs. para converter o valor em Real.', 'error');
       return;
     }
+
+    if (saleType === 'raffle' && raffleSummary.totalRevenuePyg <= 0) {
+      showToast('Informe o valor arrecadado ou os números em Gs. / R$.', 'error');
+      return;
+    }
+
+    const usedExchangeRate =
+      saleType === 'raffle'
+        ? raffleSummary.receivedBrl > 0 && raffleSummary.effectiveExchangeRate > 0
+          ? raffleSummary.effectiveExchangeRate
+          : null
+        : singleSummary.usedRate;
 
     setSubmitting(true);
     try {
@@ -195,16 +305,27 @@ export function SaleForm({ onComplete }: SaleFormProps) {
         saleType,
         title:
           title.trim() ||
-          (saleType === 'raffle' ? 'Sorteio de Kit Chimarrão / Tereré' : 'Venda avulsa'),
+          (saleType === 'raffle' ? 'Kit / Tapadita Chimarrão & Tereré' : 'Venda avulsa'),
         raffleInputMode: saleType === 'raffle' ? raffleInputMode : null,
         raffleNumbersQty:
           saleType === 'raffle' && raffleInputMode === 'numbers'
-            ? parseIntegerInput(numbersQtyRaw)
+            ? parseIntegerInput(numbersPygQtyRaw)
             : null,
         raffleNumberPricePyg:
           saleType === 'raffle' && raffleInputMode === 'numbers'
-            ? parseIntegerInput(numberPriceRaw)
+            ? parseIntegerInput(numberPricePygRaw)
             : null,
+        raffleNumbersBrlQty:
+          saleType === 'raffle' && raffleInputMode === 'numbers'
+            ? parseIntegerInput(numbersBrlQtyRaw)
+            : null,
+        raffleNumberPriceBrl:
+          saleType === 'raffle' && raffleInputMode === 'numbers'
+            ? parseDecimalInput(numberPriceBrlRaw)
+            : null,
+        exchangeRate: usedExchangeRate,
+        receivedPyg: activeSummary.receivedPyg,
+        receivedBrl: activeSummary.receivedBrl,
         referenceRetailPyg: activeSummary.referenceRetailPyg,
         totalRevenuePyg: activeSummary.totalRevenuePyg,
         items: enrichedLines.map((l) => ({
@@ -217,7 +338,11 @@ export function SaleForm({ onComplete }: SaleFormProps) {
 
       setLines([]);
       setTitle('');
-      setDirectRevenueRaw('');
+      setDirectPygRaw('');
+      setDirectBrlRaw('');
+      setSingleBrlOverrideRaw('');
+      setSingleMixedPygRaw('');
+      setSingleMixedBrlRaw('');
       onComplete();
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Erro ao registrar venda.';
@@ -278,14 +403,14 @@ export function SaleForm({ onComplete }: SaleFormProps) {
         </div>
         <div className="col-span-3">
           <label htmlFor="sale-title" className="block text-[11px] font-semibold text-stone-700 mb-1">
-            {saleType === 'raffle' ? 'Nome do Kit / Sorteio' : 'Descrição / Cliente'}
+            {saleType === 'raffle' ? 'Nome do Kit / Tapadita' : 'Descrição / Cliente'}
           </label>
           <input
             id="sale-title"
             type="text"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
-            placeholder={saleType === 'raffle' ? 'Ex: Kit Tereré #01' : 'Ex: Cliente balcão'}
+            placeholder={saleType === 'raffle' ? 'Ex: Tapadita Kit Tereré #01' : 'Ex: Cliente balcão'}
             className="w-full h-10 px-3 rounded-xl border border-stone-300 bg-stone-50/70 text-xs text-stone-900 focus:outline-none focus:ring-2 focus:ring-[#155E42] focus:bg-white"
           />
         </div>
@@ -387,13 +512,147 @@ export function SaleForm({ onComplete }: SaleFormProps) {
         </div>
       )}
 
-      {/* Arrecadação do Kit / Sorteio */}
+      {/* Recebimento Venda Avulsa: Gs., R$ ou Misto + Cotação */}
+      {saleType === 'single' && enrichedLines.length > 0 && (
+        <div className="p-3 rounded-xl bg-emerald-50/60 border border-emerald-200/80 space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-extrabold text-emerald-950">Moeda do Recebimento</span>
+          </div>
+
+          <div className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-emerald-100/70">
+            {(
+              [
+                { id: 'PYG', label: 'Em Gs.' },
+                { id: 'BRL', label: 'Em R$' },
+                { id: 'MIXED', label: 'Gs. + R$' },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => setSingleCurrency(opt.id)}
+                className={`h-8 rounded-lg text-[11px] font-bold transition-all ${
+                  singleCurrency === opt.id
+                    ? 'bg-white text-[#155E42] shadow-xs'
+                    : 'text-emerald-900/75'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+
+          {singleCurrency !== 'PYG' && (
+            <div className="space-y-2">
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label
+                    htmlFor="sale-exchange-rate"
+                    className="text-[11px] font-semibold text-emerald-950"
+                  >
+                    Cotação R$ → Gs.
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => void handleSuggestRate()}
+                    disabled={fetchingRate}
+                    className="inline-flex items-center gap-1 text-[11px] font-bold text-[#155E42] hover:underline disabled:opacity-60"
+                  >
+                    {fetchingRate ? (
+                      <Loader2 className="w-3 h-3 animate-spin" />
+                    ) : (
+                      <Globe className="w-3 h-3" />
+                    )}
+                    <span>Sugerir cotação</span>
+                  </button>
+                </div>
+                <input
+                  id="sale-exchange-rate"
+                  type="text"
+                  inputMode="decimal"
+                  value={exchangeRateRaw}
+                  onChange={(e) => setExchangeRateRaw(e.target.value)}
+                  className="w-full h-9 px-3 rounded-xl border border-emerald-300 bg-white text-xs font-bold tabular-nums focus:outline-none focus:ring-2 focus:ring-[#155E42]"
+                />
+              </div>
+
+              {singleCurrency === 'BRL' ? (
+                <div>
+                  <label
+                    htmlFor="single-brl-amount"
+                    className="block text-[11px] font-semibold text-emerald-950 mb-1"
+                  >
+                    Valor cobrado em Real (R$) — sugerido:{' '}
+                    {exchangeRate > 0
+                      ? formatBrl(singleSummary.itemsPygTotal / exchangeRate)
+                      : 'R$ 0,00'}
+                  </label>
+                  <input
+                    id="single-brl-amount"
+                    type="text"
+                    inputMode="decimal"
+                    value={singleBrlOverrideRaw}
+                    onChange={(e) => setSingleBrlOverrideRaw(e.target.value)}
+                    placeholder={
+                      exchangeRate > 0
+                        ? (singleSummary.itemsPygTotal / exchangeRate).toFixed(2)
+                        : '0.00'
+                    }
+                    className="w-full h-10 px-3 rounded-xl border border-emerald-300 bg-white text-sm font-bold tabular-nums focus:outline-none focus:ring-2 focus:ring-[#155E42]"
+                  />
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label
+                      htmlFor="single-mixed-pyg"
+                      className="block text-[11px] font-semibold text-emerald-950 mb-1"
+                    >
+                      Recebido em Gs.
+                    </label>
+                    <input
+                      id="single-mixed-pyg"
+                      type="text"
+                      inputMode="numeric"
+                      value={singleMixedPygRaw}
+                      onChange={(e) => setSingleMixedPygRaw(e.target.value)}
+                      placeholder="0"
+                      className="w-full h-10 px-3 rounded-xl border border-emerald-300 bg-white text-sm font-bold tabular-nums focus:outline-none focus:ring-2 focus:ring-[#155E42]"
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="single-mixed-brl"
+                      className="block text-[11px] font-semibold text-emerald-950 mb-1"
+                    >
+                      Recebido em R$
+                    </label>
+                    <input
+                      id="single-mixed-brl"
+                      type="text"
+                      inputMode="decimal"
+                      value={singleMixedBrlRaw}
+                      onChange={(e) => setSingleMixedBrlRaw(e.target.value)}
+                      placeholder="0,00"
+                      className="w-full h-10 px-3 rounded-xl border border-emerald-300 bg-white text-sm font-bold tabular-nums focus:outline-none focus:ring-2 focus:ring-[#155E42]"
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Arrecadação do Kit / Sorteio (Tapadita em Gs. + R$) */}
       {saleType === 'raffle' && (
         <div className="p-3 rounded-xl bg-amber-50/70 border border-amber-200/80 space-y-3">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-1.5">
               <Layers className="w-4 h-4 text-amber-800" />
-              <span className="text-xs font-extrabold text-amber-950">Resumo do Kit & Sorteio</span>
+              <span className="text-xs font-extrabold text-amber-950">
+                Resumo do Kit / Tapadita
+              </span>
             </div>
           </div>
 
@@ -417,7 +676,7 @@ export function SaleForm({ onComplete }: SaleFormProps) {
             </div>
           </div>
 
-          {/* Modo Direto vs Qtd. de Números x Valor do Número */}
+          {/* Modo Por Números (Gs. + R$) vs Valor Direto (Gs. + R$) */}
           <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-amber-100/70">
             <button
               type="button"
@@ -428,7 +687,7 @@ export function SaleForm({ onComplete }: SaleFormProps) {
                   : 'text-amber-900/75'
               }`}
             >
-              Por Números
+              Por Números (Gs. + R$)
             </button>
             <button
               type="button"
@@ -444,57 +703,215 @@ export function SaleForm({ onComplete }: SaleFormProps) {
           </div>
 
           {raffleInputMode === 'numbers' ? (
-            <div className="grid grid-cols-2 gap-2">
-              <div>
-                <label
-                  htmlFor="raffle-qty"
-                  className="block text-[11px] font-semibold text-amber-950 mb-1"
-                >
-                  Qtd. de Números
-                </label>
-                <input
-                  id="raffle-qty"
-                  type="text"
-                  inputMode="numeric"
-                  value={numbersQtyRaw}
-                  onChange={(e) => setNumbersQtyRaw(e.target.value)}
-                  className="w-full h-10 px-3 rounded-xl border border-amber-300 bg-white text-sm font-bold tabular-nums focus:outline-none focus:ring-2 focus:ring-amber-600"
-                />
+            <div className="space-y-2.5">
+              {/* Bloco Números em Guarani */}
+              <div className="p-2.5 rounded-xl bg-white border border-amber-200/80 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-extrabold text-stone-800">
+                    Números em Guarani (Gs.)
+                  </span>
+                  <span className="text-[11px] font-bold text-[#155E42] tabular-nums">
+                    {formatGs(raffleSummary.receivedPyg)}
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label
+                      htmlFor="raffle-qty-pyg"
+                      className="block text-[10px] font-semibold text-stone-600 mb-0.5"
+                    >
+                      Qtd. Números (Gs.)
+                    </label>
+                    <input
+                      id="raffle-qty-pyg"
+                      type="text"
+                      inputMode="numeric"
+                      value={numbersPygQtyRaw}
+                      onChange={(e) => setNumbersPygQtyRaw(e.target.value)}
+                      className="w-full h-9 px-2.5 rounded-lg border border-stone-300 bg-stone-50/70 text-xs font-bold tabular-nums focus:outline-none focus:ring-2 focus:ring-amber-600 focus:bg-white"
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="raffle-price-pyg"
+                      className="block text-[10px] font-semibold text-stone-600 mb-0.5"
+                    >
+                      Preço do Número (Gs.)
+                    </label>
+                    <input
+                      id="raffle-price-pyg"
+                      type="text"
+                      inputMode="numeric"
+                      value={numberPricePygRaw}
+                      onChange={(e) => setNumberPricePygRaw(e.target.value)}
+                      className="w-full h-9 px-2.5 rounded-lg border border-stone-300 bg-stone-50/70 text-xs font-bold tabular-nums focus:outline-none focus:ring-2 focus:ring-amber-600 focus:bg-white"
+                    />
+                  </div>
+                </div>
               </div>
-              <div>
-                <label
-                  htmlFor="raffle-price"
-                  className="block text-[11px] font-semibold text-amber-950 mb-1"
-                >
-                  Valor do Número (Gs.)
-                </label>
-                <input
-                  id="raffle-price"
-                  type="text"
-                  inputMode="numeric"
-                  value={numberPriceRaw}
-                  onChange={(e) => setNumberPriceRaw(e.target.value)}
-                  className="w-full h-10 px-3 rounded-xl border border-amber-300 bg-white text-sm font-bold tabular-nums focus:outline-none focus:ring-2 focus:ring-amber-600"
-                />
+
+              {/* Bloco Números em Real */}
+              <div className="p-2.5 rounded-xl bg-white border border-amber-200/80 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-extrabold text-stone-800">
+                    Números em Real (R$)
+                  </span>
+                  <span className="text-[11px] font-bold text-amber-800 tabular-nums">
+                    {formatBrl(raffleSummary.receivedBrl)}
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label
+                      htmlFor="raffle-qty-brl"
+                      className="block text-[10px] font-semibold text-stone-600 mb-0.5"
+                    >
+                      Qtd. Números (R$)
+                    </label>
+                    <input
+                      id="raffle-qty-brl"
+                      type="text"
+                      inputMode="numeric"
+                      value={numbersBrlQtyRaw}
+                      onChange={(e) => setNumbersBrlQtyRaw(e.target.value)}
+                      className="w-full h-9 px-2.5 rounded-lg border border-stone-300 bg-stone-50/70 text-xs font-bold tabular-nums focus:outline-none focus:ring-2 focus:ring-amber-600 focus:bg-white"
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="raffle-price-brl"
+                      className="block text-[10px] font-semibold text-stone-600 mb-0.5"
+                    >
+                      Preço do Número (R$)
+                    </label>
+                    <input
+                      id="raffle-price-brl"
+                      type="text"
+                      inputMode="decimal"
+                      value={numberPriceBrlRaw}
+                      onChange={(e) => setNumberPriceBrlRaw(e.target.value)}
+                      className="w-full h-9 px-2.5 rounded-lg border border-stone-300 bg-stone-50/70 text-xs font-bold tabular-nums focus:outline-none focus:ring-2 focus:ring-amber-600 focus:bg-white"
+                    />
+                  </div>
+                </div>
               </div>
+
+              {/* Cotação automática (Preço Gs ÷ Preço R$) ou manual */}
+              {raffleSummary.isImpliedRate ? (
+                <div className="p-2.5 rounded-xl bg-amber-100/80 border border-amber-300/70 flex items-center justify-between gap-2 text-[11px]">
+                  <span className="font-bold text-amber-950">
+                    Cotação da Tapadita (Gs. ÷ R$):
+                  </span>
+                  <span className="font-extrabold text-amber-950 tabular-nums">
+                    1 R$ = {formatRate(raffleSummary.effectiveExchangeRate)} Gs.
+                  </span>
+                </div>
+              ) : (
+                raffleSummary.receivedBrl > 0 && (
+                  <div>
+                    <div className="flex items-center justify-between mb-1">
+                      <label
+                        htmlFor="raffle-exchange-rate"
+                        className="text-[11px] font-semibold text-amber-950"
+                      >
+                        Cotação R$ → Gs.
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => void handleSuggestRate()}
+                        disabled={fetchingRate}
+                        className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-900 hover:underline"
+                      >
+                        {fetchingRate ? (
+                          <Loader2 className="w-3 h-3 animate-spin" />
+                        ) : (
+                          <Globe className="w-3 h-3" />
+                        )}
+                        <span>Sugerir cotação</span>
+                      </button>
+                    </div>
+                    <input
+                      id="raffle-exchange-rate"
+                      type="text"
+                      inputMode="decimal"
+                      value={exchangeRateRaw}
+                      onChange={(e) => setExchangeRateRaw(e.target.value)}
+                      className="w-full h-9 px-3 rounded-xl border border-amber-300 bg-white text-xs font-bold tabular-nums"
+                    />
+                  </div>
+                )
+              )}
             </div>
           ) : (
-            <div>
-              <label
-                htmlFor="raffle-direct-revenue"
-                className="block text-[11px] font-semibold text-amber-950 mb-1"
-              >
-                Total Arrecadado (Gs.)
-              </label>
-              <input
-                id="raffle-direct-revenue"
-                type="text"
-                inputMode="numeric"
-                value={directRevenueRaw}
-                onChange={(e) => setDirectRevenueRaw(e.target.value)}
-                placeholder="250000"
-                className="w-full h-10 px-3 rounded-xl border border-amber-300 bg-white text-sm font-bold tabular-nums focus:outline-none focus:ring-2 focus:ring-amber-600"
-              />
+            <div className="space-y-2.5">
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label
+                    htmlFor="raffle-direct-pyg"
+                    className="block text-[11px] font-semibold text-amber-950 mb-1"
+                  >
+                    Recebido em Gs.
+                  </label>
+                  <input
+                    id="raffle-direct-pyg"
+                    type="text"
+                    inputMode="numeric"
+                    value={directPygRaw}
+                    onChange={(e) => setDirectPygRaw(e.target.value)}
+                    placeholder="250000"
+                    className="w-full h-10 px-3 rounded-xl border border-amber-300 bg-white text-sm font-bold tabular-nums focus:outline-none focus:ring-2 focus:ring-amber-600"
+                  />
+                </div>
+                <div>
+                  <label
+                    htmlFor="raffle-direct-brl"
+                    className="block text-[11px] font-semibold text-amber-950 mb-1"
+                  >
+                    Recebido em R$
+                  </label>
+                  <input
+                    id="raffle-direct-brl"
+                    type="text"
+                    inputMode="decimal"
+                    value={directBrlRaw}
+                    onChange={(e) => setDirectBrlRaw(e.target.value)}
+                    placeholder="0,00"
+                    className="w-full h-10 px-3 rounded-xl border border-amber-300 bg-white text-sm font-bold tabular-nums focus:outline-none focus:ring-2 focus:ring-amber-600"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label
+                    htmlFor="raffle-direct-rate"
+                    className="text-[11px] font-semibold text-amber-950"
+                  >
+                    Cotação R$ → Gs. (para parte em R$)
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => void handleSuggestRate()}
+                    disabled={fetchingRate}
+                    className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-900 hover:underline"
+                  >
+                    {fetchingRate ? (
+                      <Loader2 className="w-3 h-3 animate-spin" />
+                    ) : (
+                      <Globe className="w-3 h-3" />
+                    )}
+                    <span>Sugerir cotação</span>
+                  </button>
+                </div>
+                <input
+                  id="raffle-direct-rate"
+                  type="text"
+                  inputMode="decimal"
+                  value={exchangeRateRaw}
+                  onChange={(e) => setExchangeRateRaw(e.target.value)}
+                  className="w-full h-9 px-3 rounded-xl border border-amber-300 bg-white text-xs font-bold tabular-nums"
+                />
+              </div>
             </div>
           )}
         </div>
@@ -502,31 +919,42 @@ export function SaleForm({ onComplete }: SaleFormProps) {
 
       {/* Resumo Financeiro da Operação */}
       {enrichedLines.length > 0 && (
-        <div className="p-3 rounded-xl bg-stone-900 text-white grid grid-cols-3 gap-2 text-center">
-          <div>
-            <span className="block text-[10px] text-stone-400">Custo Real</span>
-            <span className="text-xs font-bold tabular-nums">
-              {formatGs(activeSummary.totalCostPyg)}
-            </span>
+        <div className="p-3 rounded-xl bg-stone-900 text-white space-y-2">
+          <div className="grid grid-cols-3 gap-2 text-center">
+            <div>
+              <span className="block text-[10px] text-stone-400">Custo Real</span>
+              <span className="text-xs font-bold tabular-nums">
+                {formatGs(activeSummary.totalCostPyg)}
+              </span>
+            </div>
+            <div>
+              <span className="block text-[10px] text-stone-400">Total (eq. Gs.)</span>
+              <span className="text-xs font-extrabold text-emerald-300 tabular-nums">
+                {formatGs(activeSummary.totalRevenuePyg)}
+              </span>
+            </div>
+            <div>
+              <span className="block text-[10px] text-stone-400">Lucro Real</span>
+              <span
+                className={`text-xs font-extrabold tabular-nums ${
+                  activeSummary.realProfitPyg >= 0 ? 'text-amber-300' : 'text-red-400'
+                }`}
+              >
+                {formatGs(activeSummary.realProfitPyg)}
+              </span>
+            </div>
           </div>
-          <div>
-            <span className="block text-[10px] text-stone-400">
-              {saleType === 'raffle' ? 'Arrecadado' : 'Total Venda'}
-            </span>
-            <span className="text-xs font-extrabold text-emerald-300 tabular-nums">
-              {formatGs(activeSummary.totalRevenuePyg)}
-            </span>
-          </div>
-          <div>
-            <span className="block text-[10px] text-stone-400">Lucro Real</span>
-            <span
-              className={`text-xs font-extrabold tabular-nums ${
-                activeSummary.realProfitPyg >= 0 ? 'text-amber-300' : 'text-red-400'
-              }`}
-            >
-              {formatGs(activeSummary.realProfitPyg)}
-            </span>
-          </div>
+
+          {(activeSummary.receivedPyg > 0 || activeSummary.receivedBrl > 0) && (
+            <div className="pt-2 border-t border-stone-700/80 flex items-center justify-between text-[11px] text-stone-300 tabular-nums">
+              <span>Entra no Caixa:</span>
+              <span className="font-bold text-white">
+                {activeSummary.receivedPyg > 0 ? formatGs(activeSummary.receivedPyg) : ''}
+                {activeSummary.receivedPyg > 0 && activeSummary.receivedBrl > 0 ? ' + ' : ''}
+                {activeSummary.receivedBrl > 0 ? formatBrl(activeSummary.receivedBrl) : ''}
+              </span>
+            </div>
+          )}
         </div>
       )}
 

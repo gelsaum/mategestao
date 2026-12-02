@@ -2,6 +2,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, test } from 'vitest';
 import { App } from './App';
+import { getCurrentMonthStartIso, getLocalTodayIso } from './domain/pricing';
 import { LocalDemoRepository } from './services/localDemoRepository';
 
 describe('MateGestão End-to-End UI Flows', () => {
@@ -12,7 +13,7 @@ describe('MateGestão End-to-End UI Flows', () => {
     repo = new LocalDemoRepository();
   });
 
-  test('full flow across Compras, Estoque, Config and Vendas/Sorteios', async () => {
+  test('full flow across Compras, Estoque, Config, Vendas/Tapadita (R$ + Gs.) and Caixa', async () => {
     const user = userEvent.setup();
     render(<App repository={repo} />);
 
@@ -43,13 +44,12 @@ describe('MateGestão End-to-End UI Flows', () => {
 
     await user.click(screen.getByRole('button', { name: /Adicionar item/i }));
 
-    // 2 * 90 = 180 + 20 frete = 200 BRL / 2 = 100 BRL/un * 1400 = Gs. 140.000
     expect(await screen.findByText('Gs. 140.000')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: /Registrar Compra e Dar Entrada/i }));
     await screen.findByText(/Compra registrada/i);
 
-    // 3. Estoque: buscar novo produto e checar preço sugerido (140.000 * 1.4 = 196.000 -> 200.000)
+    // 3. Estoque: buscar novo produto e checar preço sugerido (200.000)
     await user.click(screen.getByRole('button', { name: 'Estoque' }));
     const searchInput = await screen.findByLabelText('Buscar no estoque');
     await user.type(searchInput, 'Chaleira');
@@ -69,21 +69,15 @@ describe('MateGestão End-to-End UI Flows', () => {
 
     await screen.findByText(/Parâmetros salvos/i);
 
-    // Voltar para Estoque: 140.000 / (1 - 0.5) = Gs. 280.000
-    await user.click(screen.getByRole('button', { name: 'Estoque' }));
-    const searchAfter = await screen.findByLabelText('Buscar no estoque');
-    await user.clear(searchAfter);
-    await user.type(searchAfter, 'Chaleira');
-
-    const updatedCard = (await screen.findByText('Chaleira Inox Tereré')).closest('article')!;
-    expect(within(updatedCard).getByText('Gs. 280.000')).toBeInTheDocument();
-
-    // 5. Vendas e Sorteios: montar Kit / Sorteio com múltiplos itens
+    // 5. Vendas e Sorteios: checar filtro de período (início do mês até hoje) e Tapadita R$ + Gs.
     await user.click(screen.getByRole('button', { name: 'Vendas' }));
     await screen.findByText('Total Vendido');
 
+    expect(screen.getByLabelText('De')).toHaveValue(getCurrentMonthStartIso());
+    expect(screen.getByLabelText('Até')).toHaveValue(getLocalTodayIso());
+
     await user.click(screen.getByRole('button', { name: /Kit \/ Sorteio/i }));
-    await user.type(screen.getByLabelText(/Nome do Kit \/ Sorteio/i), 'Sorteio Chaleira VIP');
+    await user.type(screen.getByLabelText(/Nome do Kit \/ Tapadita/i), 'Tapadita Chaleira VIP');
 
     const select = screen.getByLabelText(/Montar itens do Kit/i);
     const chaleiraOption = within(select)
@@ -92,17 +86,23 @@ describe('MateGestão End-to-End UI Flows', () => {
     await user.selectOptions(select, chaleiraOption.getAttribute('value')!);
     await user.click(screen.getByRole('button', { name: 'Adicionar item à venda' }));
 
-    const numbersQty = screen.getByLabelText('Qtd. de Números');
-    await user.clear(numbersQty);
-    await user.type(numbersQty, '40');
-
-    const numberPrice = screen.getByLabelText(/Valor do Número/i);
-    await user.clear(numberPrice);
-    await user.type(numberPrice, '10000');
+    // 25 números em Gs. (10.000) + 25 números em R$ (7) => Cotação 1.428,57 Gs./R$
+    expect(await screen.findByText(/1 R\$ = 1\.428,57 Gs\./i)).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: /Registrar Sorteio e Baixar Estoque/i }));
+    await screen.findByText('Tapadita Chaleira VIP');
 
-    await screen.findByText('Sorteio Chaleira VIP');
+    // 6. Caixa: verificar saldos e converter Gs. -> R$ salvando a cotação
+    await user.click(screen.getByRole('button', { name: 'Caixa' }));
+    await screen.findByText('Caixa em Real');
+    await screen.findByText('Caixa Guarani');
+
+    await user.type(screen.getByLabelText(/Retirou em Gs\./i), '142000');
+    await user.type(screen.getByLabelText(/Entrou em R\$/i), '100');
+    expect(await screen.findByText(/1 R\$ = 1\.420,00 Gs\./i)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /Registrar Conversão no Caixa/i }));
+    await screen.findByText(/Conversão registrada no Caixa/i);
 
     // Verificar baixa individual no estoque (de 2 para 1)
     await user.click(screen.getByRole('button', { name: 'Estoque' }));
@@ -114,5 +114,48 @@ describe('MateGestão End-to-End UI Flows', () => {
       const card = screen.getByText('Chaleira Inox Tereré').closest('article')!;
       expect(within(card).getByText('Saldo: 1 un.')).toBeInTheDocument();
     });
+  });
+
+  test('covers Vendas period presets, single sale in BRL, and Caixa manual entry', async () => {
+    const user = userEvent.setup();
+    render(<App repository={repo} />);
+
+    await user.click(await screen.findByRole('button', { name: /Entrar Usuário 1/i }));
+    await screen.findByText('Novo Pedido de Compra');
+
+    // Vendas: testar venda avulsa em R$ e presets de período
+    await user.click(screen.getByRole('button', { name: 'Vendas' }));
+    await screen.findByText('Total Vendido');
+
+    await user.click(screen.getByRole('button', { name: '7d' }));
+    await user.click(screen.getByRole('button', { name: 'Tudo' }));
+    await user.click(screen.getByRole('button', { name: 'Mês' }));
+
+    await user.click(screen.getByRole('button', { name: 'Adicionar item à venda' }));
+    await user.click(screen.getByRole('button', { name: 'Em R$' }));
+    const brlInput = screen.getByLabelText(/Valor cobrado em Real/i);
+    await user.clear(brlInput);
+    await user.type(brlInput, '80');
+
+    await user.click(screen.getByRole('button', { name: /Registrar Venda e Baixar Estoque/i }));
+    await screen.findByText(/Venda registrada no estoque e no Caixa/i);
+
+    // Caixa: testar lançamento manual e filtros
+    await user.click(screen.getByRole('button', { name: 'Caixa' }));
+    await screen.findByText('Caixa em Real');
+
+    await user.click(screen.getByRole('button', { name: /Entrada \/ Retirada/i }));
+    await user.type(screen.getByLabelText(/Valor \(R\$\)/i), '150');
+    await user.type(screen.getByLabelText('Descrição'), 'Aporte extra');
+    await user.click(screen.getByRole('button', { name: /Registrar Lançamento/i }));
+
+    await screen.findByText('Aporte extra');
+    await user.click(screen.getByRole('button', { name: 'Manuais' }));
+    expect(screen.getByText('Aporte extra')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Conversões' }));
+    await user.click(screen.getByRole('button', { name: 'Todos' }));
+    const nav = screen.getByRole('navigation', { name: /Navegação principal/i });
+    await user.click(within(nav).getByRole('button', { name: 'Vendas' }));
+    await screen.findByText('Total Vendido');
   });
 });

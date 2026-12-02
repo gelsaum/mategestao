@@ -1,31 +1,145 @@
-import { Plus, TrendingUp, Wallet, X } from 'lucide-react';
+import { Calendar, Plus, TrendingUp, Wallet, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useApp } from '../../context/AppContext';
-import { formatGs } from '../../domain/pricing';
+import {
+  formatBrl,
+  formatGs,
+  getCurrentMonthStartIso,
+  getDaysAgoIso,
+  getLocalTodayIso,
+  isDateInRange,
+} from '../../domain/pricing';
 import { SaleForm } from './SaleForm';
 import { SaleHistoryCard } from './SaleHistoryCard';
 
 type SaleFilter = 'all' | 'single' | 'raffle';
+type PeriodPreset = 'month' | '7d' | '30d' | 'all' | 'custom';
 
 export function VendasTab() {
   const { sales, removeSale } = useApp();
   const [showForm, setShowForm] = useState(true);
   const [filter, setFilter] = useState<SaleFilter>('all');
 
+  const [periodPreset, setPeriodPreset] = useState<PeriodPreset>('month');
+  const [startDate, setStartDate] = useState(getCurrentMonthStartIso);
+  const [endDate, setEndDate] = useState(getLocalTodayIso);
+
+  function applyPreset(preset: Exclude<PeriodPreset, 'custom'>) {
+    setPeriodPreset(preset);
+    const today = getLocalTodayIso();
+    if (preset === 'month') {
+      setStartDate(getCurrentMonthStartIso());
+      setEndDate(today);
+    } else if (preset === '7d') {
+      setStartDate(getDaysAgoIso(6));
+      setEndDate(today);
+    } else if (preset === '30d') {
+      setStartDate(getDaysAgoIso(29));
+      setEndDate(today);
+    } else {
+      setStartDate('');
+      setEndDate('');
+    }
+  }
+
+  const periodSales = useMemo(() => {
+    if (periodPreset === 'all' && !startDate && !endDate) {
+      return sales;
+    }
+    return sales.filter((s) => isDateInRange(s.saleDate, startDate, endDate));
+  }, [sales, periodPreset, startDate, endDate]);
+
   const kpis = useMemo(() => {
-    const totalSoldPyg = sales.reduce((sum, s) => sum + s.totalRevenuePyg, 0);
-    const totalProfitPyg = sales.reduce((sum, s) => sum + s.realProfitPyg, 0);
-    return { totalSoldPyg, totalProfitPyg };
-  }, [sales]);
+    const totalSoldPyg = periodSales.reduce((sum, s) => sum + s.totalRevenuePyg, 0);
+    const totalProfitPyg = periodSales.reduce((sum, s) => sum + s.realProfitPyg, 0);
+    const totalReceivedPyg = periodSales.reduce((sum, s) => sum + s.receivedPyg, 0);
+    const totalReceivedBrl = periodSales.reduce((sum, s) => sum + s.receivedBrl, 0);
+    return {
+      totalSoldPyg,
+      totalProfitPyg,
+      totalReceivedPyg,
+      totalReceivedBrl: Number(totalReceivedBrl.toFixed(2)),
+      count: periodSales.length,
+    };
+  }, [periodSales]);
 
   const filteredSales = useMemo(() => {
-    if (filter === 'all') return sales;
-    return sales.filter((s) => s.saleType === filter);
-  }, [sales, filter]);
+    if (filter === 'all') return periodSales;
+    return periodSales.filter((s) => s.saleType === filter);
+  }, [periodSales, filter]);
 
   return (
     <div className="space-y-4">
-      {/* KPI Cards: Total Vendido e Lucro Real Acumulado */}
+      {/* Filtro por Período (padrão: início do mês até hoje / sysdate) */}
+      <section className="bg-white rounded-2xl border border-stone-200/90 shadow-xs p-3 space-y-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 text-stone-700">
+            <Calendar className="w-3.5 h-3.5 text-[#155E42]" />
+            <span className="text-[11px] font-extrabold uppercase tracking-wider">
+              Período do Lucro
+            </span>
+          </div>
+
+          <div className="flex items-center gap-1">
+            {(
+              [
+                { id: 'month', label: 'Mês' },
+                { id: '7d', label: '7d' },
+                { id: '30d', label: '30d' },
+                { id: 'all', label: 'Tudo' },
+              ] as const
+            ).map((btn) => (
+              <button
+                key={btn.id}
+                type="button"
+                onClick={() => applyPreset(btn.id)}
+                className={`px-2 py-1 rounded-lg text-[10.5px] font-bold transition-colors ${
+                  periodPreset === btn.id
+                    ? 'bg-[#155E42] text-white'
+                    : 'bg-stone-100 text-stone-600 hover:bg-stone-200'
+                }`}
+              >
+                {btn.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 gap-2">
+          <div>
+            <label htmlFor="vendas-period-start" className="block text-[10px] font-semibold text-stone-500 mb-0.5">
+              De
+            </label>
+            <input
+              id="vendas-period-start"
+              type="date"
+              value={startDate}
+              onChange={(e) => {
+                setPeriodPreset('custom');
+                setStartDate(e.target.value);
+              }}
+              className="w-full h-9 px-2.5 rounded-xl border border-stone-300 bg-stone-50/70 text-xs font-semibold text-stone-900 focus:outline-none focus:ring-2 focus:ring-[#155E42] focus:bg-white"
+            />
+          </div>
+          <div>
+            <label htmlFor="vendas-period-end" className="block text-[10px] font-semibold text-stone-500 mb-0.5">
+              Até
+            </label>
+            <input
+              id="vendas-period-end"
+              type="date"
+              value={endDate}
+              onChange={(e) => {
+                setPeriodPreset('custom');
+                setEndDate(e.target.value);
+              }}
+              className="w-full h-9 px-2.5 rounded-xl border border-stone-300 bg-stone-50/70 text-xs font-semibold text-stone-900 focus:outline-none focus:ring-2 focus:ring-[#155E42] focus:bg-white"
+            />
+          </div>
+        </div>
+      </section>
+
+      {/* KPI Cards: Total Vendido e Lucro Real do Período */}
       <div className="grid grid-cols-2 gap-2.5">
         <div className="bg-white rounded-2xl border border-stone-200/90 shadow-xs p-3.5">
           <div className="flex items-center gap-1.5 text-stone-500 mb-1">
@@ -35,15 +149,23 @@ export function VendasTab() {
           <p className="text-base font-extrabold text-stone-900 tabular-nums">
             {formatGs(kpis.totalSoldPyg)}
           </p>
+          {kpis.totalReceivedBrl > 0 && (
+            <p className="text-[10px] font-semibold text-stone-500 mt-0.5 tabular-nums">
+              {formatGs(kpis.totalReceivedPyg)} + {formatBrl(kpis.totalReceivedBrl)}
+            </p>
+          )}
         </div>
 
         <div className="bg-emerald-900 rounded-2xl border border-emerald-800 shadow-xs p-3.5 text-white">
           <div className="flex items-center gap-1.5 text-emerald-200 mb-1">
             <TrendingUp className="w-3.5 h-3.5" />
-            <span className="text-[11px] font-bold uppercase tracking-wide">Lucro Acumulado</span>
+            <span className="text-[11px] font-bold uppercase tracking-wide">Lucro Real</span>
           </div>
           <p className="text-base font-extrabold tabular-nums">
             {formatGs(kpis.totalProfitPyg)}
+          </p>
+          <p className="text-[10px] text-emerald-200/80 mt-0.5 tabular-nums">
+            {kpis.count} {kpis.count === 1 ? 'registro no período' : 'registros no período'}
           </p>
         </div>
       </div>
@@ -106,7 +228,7 @@ export function VendasTab() {
 
         {filteredSales.length === 0 ? (
           <div className="bg-white rounded-2xl border border-stone-200 p-6 text-center text-xs text-stone-500">
-            Nenhuma venda ou sorteio registrado neste filtro.
+            Nenhuma venda ou sorteio registrado neste período/filtro.
           </div>
         ) : (
           <div className="space-y-2.5">

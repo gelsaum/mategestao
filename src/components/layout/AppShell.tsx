@@ -7,6 +7,7 @@ import {
   ShoppingBag,
   SlidersHorizontal,
   Ticket,
+  Wallet,
   X,
 } from 'lucide-react';
 import type { ReactNode } from 'react';
@@ -28,6 +29,7 @@ const TAB_ITEMS: Array<{
   { id: 'compras', label: 'Compras', title: 'Compras (R$ → Gs.)', icon: ShoppingBag },
   { id: 'estoque', label: 'Estoque', title: 'Estoque & Preços', icon: Package },
   { id: 'vendas', label: 'Vendas', title: 'Vendas & Sorteios', icon: Ticket },
+  { id: 'caixa', label: 'Caixa', title: 'Caixa (R$ & Gs.)', icon: Wallet },
   { id: 'config', label: 'Config', title: 'Precificação Global', icon: SlidersHorizontal },
 ];
 
@@ -125,12 +127,12 @@ export function AppShell({ activeTab, onTabChange, children }: AppShellProps) {
         {/* Main Scrollable Content */}
         <main className="flex-1 px-3.5 pt-3.5 pb-24 overflow-y-auto">{children}</main>
 
-        {/* Fixed Bottom 4-Tab Navigation */}
+        {/* Fixed Bottom 5-Tab Navigation */}
         <nav
           aria-label="Navegação principal"
           className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[440px] z-30 bg-white/95 backdrop-blur border-t border-stone-200 pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_20px_rgba(0,0,0,0.05)]"
         >
-          <div className="grid grid-cols-4 h-16">
+          <div className="grid grid-cols-5 h-16">
             {TAB_ITEMS.map((tab) => {
               const Icon = tab.icon;
               const isActive = activeTab === tab.id;
@@ -140,14 +142,14 @@ export function AppShell({ activeTab, onTabChange, children }: AppShellProps) {
                   type="button"
                   onClick={() => onTabChange(tab.id)}
                   aria-current={isActive ? 'page' : undefined}
-                  className={`flex flex-col items-center justify-center gap-1 text-[11px] font-semibold transition-colors relative ${
+                  className={`flex flex-col items-center justify-center gap-1 text-[10.5px] font-semibold transition-colors relative ${
                     isActive
                       ? 'text-[#155E42]'
                       : 'text-stone-500 hover:text-stone-800 active:text-stone-900'
                   }`}
                 >
                   {isActive && (
-                    <span className="absolute top-0 inset-x-4 h-0.5 rounded-b-full bg-[#155E42]" />
+                    <span className="absolute top-0 inset-x-3 h-0.5 rounded-b-full bg-[#155E42]" />
                   )}
                   <Icon className={`w-5 h-5 ${isActive ? 'stroke-[2.3]' : 'stroke-[1.8]'}`} />
                   <span>{tab.label}</span>

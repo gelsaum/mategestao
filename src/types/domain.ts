@@ -1,4 +1,4 @@
-export type AppTab = 'compras' | 'estoque' | 'vendas' | 'config';
+export type AppTab = 'compras' | 'estoque' | 'vendas' | 'caixa' | 'config';
 
 export type PricingMode = 'markup' | 'margin';
 
@@ -66,6 +66,7 @@ export interface CreatePurchaseOrderInput {
   exchangeRate: number;
   freightBrl: number;
   notes?: string;
+  deductFromCash?: boolean;
   items: Array<{
     productName: string;
     quantity: number;
@@ -91,6 +92,11 @@ export interface CreateSaleInput {
   raffleInputMode?: RaffleInputMode | null;
   raffleNumbersQty?: number | null;
   raffleNumberPricePyg?: number | null;
+  raffleNumbersBrlQty?: number | null;
+  raffleNumberPriceBrl?: number | null;
+  exchangeRate?: number | null;
+  receivedPyg: number;
+  receivedBrl: number;
   referenceRetailPyg: number;
   totalRevenuePyg: number;
   items: SaleItemInput[];
@@ -114,12 +120,57 @@ export interface Sale {
   raffleInputMode?: RaffleInputMode | null;
   raffleNumbersQty?: number | null;
   raffleNumberPricePyg?: number | null;
+  raffleNumbersBrlQty?: number | null;
+  raffleNumberPriceBrl?: number | null;
+  exchangeRate?: number | null;
+  receivedPyg: number;
+  receivedBrl: number;
   referenceRetailPyg: number;
   totalCostPyg: number;
   totalRevenuePyg: number;
   realProfitPyg: number;
   createdAt: string;
   items: SaleItem[];
+}
+
+export type CashMovementType =
+  | 'sale_in'
+  | 'purchase_out'
+  | 'exchange'
+  | 'manual_in'
+  | 'manual_out';
+
+export type CashExchangeDirection = 'pyg_to_brl' | 'brl_to_pyg';
+
+export type CashCurrency = 'BRL' | 'PYG';
+
+export interface CashMovement {
+  id: string;
+  movementDate: string;
+  movementType: CashMovementType;
+  deltaBrl: number;
+  deltaPyg: number;
+  exchangeRate?: number | null;
+  description: string;
+  saleId?: string | null;
+  purchaseOrderId?: string | null;
+  createdAt: string;
+}
+
+export interface CreateCashExchangeInput {
+  movementDate: string;
+  direction: CashExchangeDirection;
+  amountPyg: number;
+  amountBrl: number;
+  description?: string;
+}
+
+export interface CreateManualCashMovementInput {
+  movementDate: string;
+  movementType: 'manual_in' | 'manual_out';
+  currency: CashCurrency;
+  amount: number;
+  description: string;
 }
 
 export interface AuthUser {
@@ -132,4 +183,5 @@ export interface AppDataBundle {
   products: Product[];
   purchaseOrders: PurchaseOrder[];
   sales: Sale[];
+  cashMovements: CashMovement[];
 }

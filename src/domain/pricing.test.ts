@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import {
+  calculateCashBalances,
+  calculateImpliedRate,
   calculateProductPricing,
   calculatePurchaseAllocation,
   calculateRaffleSummary,
@@ -7,12 +9,16 @@ import {
   calculateWeightedAverageCost,
   formatBrl,
   formatGs,
+  formatRate,
+  getCurrentMonthStartIso,
+  getLocalTodayIso,
+  isDateInRange,
   normalizeProductName,
   parseDecimalInput,
   parseIntegerInput,
   roundGuarani,
 } from './pricing';
-import type { AppSettings } from '../types/domain';
+import type { AppSettings, CashMovement } from '../types/domain';
 
 const baseSettings: AppSettings = {
   profitPercent: 40,
@@ -23,6 +29,24 @@ const baseSettings: AppSettings = {
 describe('normalizeProductName', () => {
   test('trims, collapses spaces and lowercases name', () => {
     expect(normalizeProductName('  Cuia   Porongo  Premium  ')).toBe('cuia porongo premium');
+  });
+});
+
+describe('date & rate helpers', () => {
+  test('formats local dates and checks date ranges', () => {
+    const sample = new Date(2026, 11, 15, 22, 30); // 2026-12-15 local
+    expect(getLocalTodayIso(sample)).toBe('2026-12-15');
+    expect(getCurrentMonthStartIso(sample)).toBe('2026-12-01');
+    expect(isDateInRange('2026-12-15', '2026-12-01', '2026-12-15')).toBe(true);
+    expect(isDateInRange('2026-11-30', '2026-12-01', '2026-12-15')).toBe(false);
+    expect(isDateInRange('2026-12-16', '2026-12-01', '2026-12-15')).toBe(false);
+  });
+
+  test('calculates implied exchange rate Gs. / R$', () => {
+    expect(calculateImpliedRate(10000, 7)).toBe(1428.5714);
+    expect(calculateImpliedRate(710000, 500)).toBe(1420);
+    expect(calculateImpliedRate(0, 100)).toBeNull();
+    expect(calculateImpliedRate(10000, 0)).toBeNull();
   });
 });
 
@@ -42,7 +66,6 @@ describe('roundGuarani', () => {
 
 describe('calculateSuggestedPrice & calculateProductPricing', () => {
   test('calculates markup over cost with rounding and floating-point precision guard', () => {
-    // 100.000 * 1.1 = 110.00000000000001 in IEEE-754 float -> MUST stay 110.000
     expect(
       calculateSuggestedPrice(100000, {
         profitPercent: 10,
@@ -52,14 +75,12 @@ describe('calculateSuggestedPrice & calculateProductPricing', () => {
     ).toBe(110000);
 
     const breakdown = calculateProductPricing(47000, baseSettings);
-    // 47000 * 1.4 = 65800 -> rounded to 5000 = 70000
     expect(breakdown.suggestedPricePyg).toBe(70000);
     expect(breakdown.unitProfitPyg).toBe(23000);
     expect(breakdown.realMarkupPercent).toBeGreaterThan(40);
   });
 
   test('calculates margin on selling price and rejects >= 100%', () => {
-    // Cost 60.000 with 40% margin => 60000 / 0.6 = 100.000
     expect(
       calculateSuggestedPrice(60000, {
         profitPercent: 40,
@@ -87,27 +108,22 @@ describe('calculatePurchaseAllocation', () => {
   test('allocates freight proportionally by item share of merchandise value and converts to Gs.', () => {
     const result = calculatePurchaseAllocation(
       [
-        { id: '1', productName: 'Cuia Porongo', quantity: 2, unitPriceBrl: 50 }, // 100 BRL (25%)
-        { id: '2', productName: 'Térmica Inox', quantity: 1, unitPriceBrl: 300 }, // 300 BRL (75%)
+        { id: '1', productName: 'Cuia Porongo', quantity: 2, unitPriceBrl: 50 },
+        { id: '2', productName: 'Térmica Inox', quantity: 1, unitPriceBrl: 300 },
       ],
-      40, // R$ 40 freight
-      1400, // 1 BRL = 1400 Gs.
+      40,
+      1400,
       baseSettings
     );
 
     expect(result.merchandiseTotalBrl).toBe(400);
     expect(result.totalBrl).toBe(440);
     expect(result.totalCostPyg).toBe(616000);
-
-    // Item 1: 25% of R$40 = R$10 freight => (100 + 10)/2 = R$55/un * 1400 = Gs. 77.000
     expect(result.items[0].sharePercent).toBe(25);
     expect(result.items[0].allocatedFreightBrl).toBe(10);
     expect(result.items[0].realUnitCostPyg).toBe(77000);
-    // 77000 * 1.4 = 107800 -> ceil 5000 = 110000
     expect(result.items[0].suggestedPricePyg).toBe(110000);
     expect(result.items[0].unitProfitPyg).toBe(33000);
-
-    // Item 2: 75% of R$40 = R$30 freight => (300 + 30)/1 = R$330/un * 1400 = Gs. 462.000
     expect(result.items[1].sharePercent).toBe(75);
     expect(result.items[1].allocatedFreightBrl).toBe(30);
     expect(result.items[1].realUnitCostPyg).toBe(462000);
@@ -133,50 +149,91 @@ describe('calculatePurchaseAllocation', () => {
 describe('calculateWeightedAverageCost', () => {
   test('uses new cost when current stock is zero and blends when stock exists', () => {
     expect(calculateWeightedAverageCost(0, 50000, 5, 80000)).toBe(80000);
-    // (4 * 50000 + 6 * 100000) / 10 = 80000
     expect(calculateWeightedAverageCost(4, 50000, 6, 100000)).toBe(80000);
   });
 });
 
-describe('calculateRaffleSummary', () => {
-  test('calculates direct revenue and numbers x price revenue against summed cost and retail reference', () => {
+describe('calculateRaffleSummary (dual-currency Tapadita)', () => {
+  test('splits 25 numbers in Gs. + 25 numbers in R$ and derives implied rate', () => {
     const items = [
       { quantity: 1, unitCostPyg: 70000, unitReferencePricePyg: 110000 },
       { quantity: 2, unitCostPyg: 15000, unitReferencePricePyg: 25000 },
     ];
 
-    const byNumbers = calculateRaffleSummary({
+    const tapadita = calculateRaffleSummary({
       items,
       inputMode: 'numbers',
-      directRevenuePyg: 0,
-      numbersQty: 50,
-      numberPricePyg: 5000,
+      numbersPygQty: 25,
+      numberPricePyg: 10000,
+      numbersBrlQty: 25,
+      numberPriceBrl: 7,
+      fallbackExchangeRate: 1400,
     });
 
-    expect(byNumbers.totalCostPyg).toBe(100000);
-    expect(byNumbers.referenceRetailPyg).toBe(160000);
-    expect(byNumbers.totalRevenuePyg).toBe(250000);
-    expect(byNumbers.realProfitPyg).toBe(150000);
-    expect(byNumbers.deltaVsRetailPyg).toBe(90000);
+    expect(tapadita.totalCostPyg).toBe(100000);
+    expect(tapadita.referenceRetailPyg).toBe(160000);
+    expect(tapadita.receivedPyg).toBe(250000);
+    expect(tapadita.receivedBrl).toBe(175);
+    expect(tapadita.isImpliedRate).toBe(true);
+    expect(tapadita.effectiveExchangeRate).toBe(1428.5714);
+    expect(tapadita.brlConvertedToPyg).toBe(250000);
+    expect(tapadita.totalRevenuePyg).toBe(500000);
+    expect(tapadita.realProfitPyg).toBe(400000);
+  });
 
-    const directLoss = calculateRaffleSummary({
-      items,
+  test('supports direct dual-currency mode using fallback rate', () => {
+    const direct = calculateRaffleSummary({
+      items: [{ quantity: 1, unitCostPyg: 100000, unitReferencePricePyg: 150000 }],
       inputMode: 'direct',
-      directRevenuePyg: 80000,
-      numbersQty: 0,
-      numberPricePyg: 0,
+      directPyg: 80000,
+      directBrl: 50,
+      fallbackExchangeRate: 1400,
     });
 
-    expect(directLoss.totalRevenuePyg).toBe(80000);
-    expect(directLoss.realProfitPyg).toBe(-20000);
+    expect(direct.receivedPyg).toBe(80000);
+    expect(direct.receivedBrl).toBe(50);
+    expect(direct.brlConvertedToPyg).toBe(70000);
+    expect(direct.totalRevenuePyg).toBe(150000);
+    expect(direct.realProfitPyg).toBe(50000);
+  });
+});
+
+describe('calculateCashBalances', () => {
+  test('sums BRL and PYG cash deltas accurately', () => {
+    const movements: CashMovement[] = [
+      {
+        id: '1',
+        movementDate: '2026-12-01',
+        movementType: 'manual_in',
+        deltaBrl: 1000,
+        deltaPyg: 500000,
+        description: 'Inicial',
+        createdAt: '',
+      },
+      {
+        id: '2',
+        movementDate: '2026-12-01',
+        movementType: 'exchange',
+        deltaBrl: 200,
+        deltaPyg: -284000,
+        exchangeRate: 1420,
+        description: 'Conversão Gs -> R$',
+        createdAt: '',
+      },
+    ];
+
+    const balances = calculateCashBalances(movements);
+    expect(balances.balanceBrl).toBe(1200);
+    expect(balances.balancePyg).toBe(216000);
   });
 });
 
 describe('currency formatters & input parsers', () => {
-  test('formats Gs. and BRL cleanly including negative values', () => {
+  test('formats Gs., BRL and rates cleanly including negative values', () => {
     expect(formatGs(125000)).toBe('Gs. 125.000');
     expect(formatGs(-10000)).toBe('-Gs. 10.000');
     expect(formatBrl(1234.5)).toMatch(/R\$\s*1\.234,50/);
+    expect(formatRate(1428.5714)).toBe('1.428,57');
   });
 
   test('parses pt-BR and dot decimals and integer inputs', () => {

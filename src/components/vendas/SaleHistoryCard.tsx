@@ -1,6 +1,6 @@
 import { ChevronDown, ChevronUp, RotateCcw, ShoppingCart, Ticket } from 'lucide-react';
 import { useState } from 'react';
-import { formatGs } from '../../domain/pricing';
+import { formatBrl, formatGs, formatRate } from '../../domain/pricing';
 import type { Sale } from '../../types/domain';
 
 interface SaleHistoryCardProps {
@@ -61,18 +61,28 @@ export function SaleHistoryCard({ sale, onDelete }: SaleHistoryCardProps) {
               <span className="text-[11px] font-semibold text-stone-500">
                 {formatDatePt(sale.saleDate)}
               </span>
+              {sale.exchangeRate != null && sale.exchangeRate > 0 && (
+                <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-stone-100 text-stone-700 tabular-nums">
+                  1 R$ = {formatRate(sale.exchangeRate)} Gs.
+                </span>
+              )}
             </div>
+
             <h3 className="text-xs font-extrabold text-stone-900 truncate mt-0.5">
               {sale.title || (isRaffle ? 'Sorteio de Kit' : 'Venda avulsa')}
             </h3>
-            {isRaffle &&
-              sale.raffleInputMode === 'numbers' &&
-              sale.raffleNumbersQty &&
-              sale.raffleNumberPricePyg != null && (
-                <p className="text-[10px] text-stone-500 tabular-nums">
-                  {sale.raffleNumbersQty} números × {formatGs(sale.raffleNumberPricePyg)}
-                </p>
-              )}
+
+            {isRaffle && sale.raffleInputMode === 'numbers' && (
+              <p className="text-[10px] text-stone-500 tabular-nums">
+                {sale.raffleNumbersQty && sale.raffleNumberPricePyg != null
+                  ? `${sale.raffleNumbersQty}× ${formatGs(sale.raffleNumberPricePyg)}`
+                  : ''}
+                {sale.raffleNumbersQty && sale.raffleNumbersBrlQty ? ' + ' : ''}
+                {sale.raffleNumbersBrlQty && sale.raffleNumberPriceBrl != null
+                  ? `${sale.raffleNumbersBrlQty}× ${formatBrl(sale.raffleNumberPriceBrl)}`
+                  : ''}
+              </p>
+            )}
           </div>
         </div>
 
@@ -81,6 +91,12 @@ export function SaleHistoryCard({ sale, onDelete }: SaleHistoryCardProps) {
             <p className="text-xs font-extrabold text-stone-900 tabular-nums">
               {formatGs(sale.totalRevenuePyg)}
             </p>
+            {sale.receivedBrl > 0 && (
+              <p className="text-[10px] font-semibold text-stone-500 tabular-nums">
+                {sale.receivedPyg > 0 ? `${formatGs(sale.receivedPyg)} + ` : ''}
+                {formatBrl(sale.receivedBrl)}
+              </p>
+            )}
             <p
               className={`text-[11px] font-bold tabular-nums ${
                 sale.realProfitPyg >= 0 ? 'text-[#155E42]' : 'text-red-600'

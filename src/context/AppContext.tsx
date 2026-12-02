@@ -13,6 +13,9 @@ import type { DataRepository } from '../services/repository';
 import type {
   AppSettings,
   AuthUser,
+  CashMovement,
+  CreateCashExchangeInput,
+  CreateManualCashMovementInput,
   CreatePurchaseOrderInput,
   CreateSaleInput,
   Product,
@@ -35,6 +38,7 @@ interface AppContextValue {
   products: Product[];
   purchaseOrders: PurchaseOrder[];
   sales: Sale[];
+  cashMovements: CashMovement[];
   toast: ToastMessage | null;
   signIn: (email: string, password: string) => Promise<void>;
   signOut: () => Promise<void>;
@@ -43,6 +47,9 @@ interface AppContextValue {
   submitPurchaseOrder: (input: CreatePurchaseOrderInput) => Promise<void>;
   submitSale: (input: CreateSaleInput) => Promise<void>;
   removeSale: (saleId: string) => Promise<void>;
+  submitCashExchange: (input: CreateCashExchangeInput) => Promise<void>;
+  submitManualCashMovement: (input: CreateManualCashMovementInput) => Promise<void>;
+  removeCashMovement: (movementId: string) => Promise<void>;
   showToast: (text: string, type?: ToastMessage['type']) => void;
   clearToast: () => void;
 }
@@ -63,6 +70,7 @@ export function AppProvider({ children, repository = dataRepository }: AppProvid
   const [products, setProducts] = useState<Product[]>([]);
   const [purchaseOrders, setPurchaseOrders] = useState<PurchaseOrder[]>([]);
   const [sales, setSales] = useState<Sale[]>([]);
+  const [cashMovements, setCashMovements] = useState<CashMovement[]>([]);
   const [toast, setToast] = useState<ToastMessage | null>(null);
 
   const showToast = useCallback((text: string, type: ToastMessage['type'] = 'success') => {
@@ -89,6 +97,7 @@ export function AppProvider({ children, repository = dataRepository }: AppProvid
       setProducts(bundle.products);
       setPurchaseOrders(bundle.purchaseOrders);
       setSales(bundle.sales);
+      setCashMovements(bundle.cashMovements);
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Erro ao carregar dados.';
       showToast(message, 'error');
@@ -125,6 +134,7 @@ export function AppProvider({ children, repository = dataRepository }: AppProvid
         setProducts([]);
         setPurchaseOrders([]);
         setSales([]);
+        setCashMovements([]);
       }
     });
 
@@ -172,8 +182,8 @@ export function AppProvider({ children, repository = dataRepository }: AppProvid
       await refreshData();
       showToast(
         input.saleType === 'raffle'
-          ? 'Kit / Sorteio registrado com baixa no estoque!'
-          : 'Venda registrada com baixa no estoque!'
+          ? 'Kit / Sorteio registrado no estoque e no Caixa!'
+          : 'Venda registrada no estoque e no Caixa!'
       );
     },
     [repository, refreshData, showToast]
@@ -183,7 +193,34 @@ export function AppProvider({ children, repository = dataRepository }: AppProvid
     async (saleId: string) => {
       await repository.deleteSale(saleId);
       await refreshData();
-      showToast('Registro cancelado e estoque estornado.', 'info');
+      showToast('Registro cancelado, estoque e Caixa estornados.', 'info');
+    },
+    [repository, refreshData, showToast]
+  );
+
+  const submitCashExchange = useCallback(
+    async (input: CreateCashExchangeInput) => {
+      await repository.createCashExchange(input);
+      await refreshData();
+      showToast('Conversão registrada no Caixa!');
+    },
+    [repository, refreshData, showToast]
+  );
+
+  const submitManualCashMovement = useCallback(
+    async (input: CreateManualCashMovementInput) => {
+      await repository.createManualCashMovement(input);
+      await refreshData();
+      showToast('Movimentação registrada no Caixa!');
+    },
+    [repository, refreshData, showToast]
+  );
+
+  const removeCashMovement = useCallback(
+    async (movementId: string) => {
+      await repository.deleteCashMovement(movementId);
+      await refreshData();
+      showToast('Movimentação removida do Caixa.', 'info');
     },
     [repository, refreshData, showToast]
   );
@@ -198,6 +235,7 @@ export function AppProvider({ children, repository = dataRepository }: AppProvid
       products,
       purchaseOrders,
       sales,
+      cashMovements,
       toast,
       signIn,
       signOut,
@@ -206,6 +244,9 @@ export function AppProvider({ children, repository = dataRepository }: AppProvid
       submitPurchaseOrder,
       submitSale,
       removeSale,
+      submitCashExchange,
+      submitManualCashMovement,
+      removeCashMovement,
       showToast,
       clearToast,
     }),
@@ -218,6 +259,7 @@ export function AppProvider({ children, repository = dataRepository }: AppProvid
       products,
       purchaseOrders,
       sales,
+      cashMovements,
       toast,
       signIn,
       signOut,
@@ -226,6 +268,9 @@ export function AppProvider({ children, repository = dataRepository }: AppProvid
       submitPurchaseOrder,
       submitSale,
       removeSale,
+      submitCashExchange,
+      submitManualCashMovement,
+      removeCashMovement,
       showToast,
       clearToast,
     ]

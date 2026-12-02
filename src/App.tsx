@@ -1,6 +1,7 @@
 import { Loader2 } from 'lucide-react';
 import { useState } from 'react';
 import { AuthScreen } from './components/auth/AuthScreen';
+import { CaixaTab } from './components/caixa/CaixaTab';
 import { ComprasTab } from './components/compras/ComprasTab';
 import { ConfigTab } from './components/config/ConfigTab';
 import { EstoqueTab } from './components/estoque/EstoqueTab';
@@ -36,6 +37,7 @@ function AppContent() {
       {activeTab === 'compras' && <ComprasTab />}
       {activeTab === 'estoque' && <EstoqueTab />}
       {activeTab === 'vendas' && <VendasTab />}
+      {activeTab === 'caixa' && <CaixaTab />}
       {activeTab === 'config' && <ConfigTab />}
     </AppShell>
   );

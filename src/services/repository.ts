@@ -2,6 +2,8 @@ import type {
   AppDataBundle,
   AppSettings,
   AuthUser,
+  CreateCashExchangeInput,
+  CreateManualCashMovementInput,
   CreatePurchaseOrderInput,
   CreateSaleInput,
 } from '../types/domain';
@@ -17,4 +19,7 @@ export interface DataRepository {
   createPurchaseOrder(input: CreatePurchaseOrderInput): Promise<void>;
   createSale(input: CreateSaleInput): Promise<void>;
   deleteSale(saleId: string): Promise<void>;
+  createCashExchange(input: CreateCashExchangeInput): Promise<void>;
+  createManualCashMovement(input: CreateManualCashMovementInput): Promise<void>;
+  deleteCashMovement(movementId: string): Promise<void>;
 }

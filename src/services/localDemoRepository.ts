@@ -1,13 +1,18 @@
 import {
+  calculateImpliedRate,
   calculatePurchaseAllocation,
   calculateWeightedAverageCost,
   DEFAULT_APP_SETTINGS,
+  getLocalTodayIso,
   normalizeProductName,
 } from '../domain/pricing';
 import type {
   AppDataBundle,
   AppSettings,
   AuthUser,
+  CashMovement,
+  CreateCashExchangeInput,
+  CreateManualCashMovementInput,
   CreatePurchaseOrderInput,
   CreateSaleInput,
   Product,
@@ -16,7 +21,7 @@ import type {
 } from '../types/domain';
 import type { DataRepository } from './repository';
 
-const STORAGE_KEY = 'mategestao_demo_v1';
+const STORAGE_KEY = 'mategestao_demo_v2';
 const AUTH_KEY = 'mategestao_demo_user_v1';
 
 function makeId(): string {
@@ -26,13 +31,9 @@ function makeId(): string {
   return `id-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
 }
 
-function todayIso(): string {
-  return new Date().toISOString().slice(0, 10);
-}
-
 export function createDemoSeedData(): AppDataBundle {
   const now = new Date().toISOString();
-  const today = todayIso();
+  const today = getLocalTodayIso();
 
   const p1Id = 'prod-cuia-porongo';
   const p2Id = 'prod-bomba-inox';
@@ -132,6 +133,11 @@ export function createDemoSeedData(): AppDataBundle {
       raffleInputMode: null,
       raffleNumbersQty: null,
       raffleNumberPricePyg: null,
+      raffleNumbersBrlQty: null,
+      raffleNumberPriceBrl: null,
+      exchangeRate: null,
+      receivedPyg: 130000,
+      receivedBrl: 0,
       referenceRetailPyg: 130000,
       totalCostPyg: 87000,
       totalRevenuePyg: 130000,
@@ -160,11 +166,63 @@ export function createDemoSeedData(): AppDataBundle {
     },
   ];
 
+  const cashMovements: CashMovement[] = [
+    {
+      id: 'cm-seed-sale-1',
+      movementDate: today,
+      movementType: 'sale_in',
+      deltaBrl: 0,
+      deltaPyg: 130000,
+      exchangeRate: null,
+      description: 'Venda balcão',
+      saleId: 'sale-seed-1',
+      purchaseOrderId: null,
+      createdAt: now,
+    },
+    {
+      id: 'cm-seed-po-1',
+      movementDate: today,
+      movementType: 'purchase_out',
+      deltaBrl: -565,
+      deltaPyg: 0,
+      exchangeRate: 1400,
+      description: 'Pedido inicial de reposição',
+      saleId: null,
+      purchaseOrderId: 'po-seed-1',
+      createdAt: now,
+    },
+    {
+      id: 'cm-seed-init-brl',
+      movementDate: today,
+      movementType: 'manual_in',
+      deltaBrl: 1000,
+      deltaPyg: 0,
+      exchangeRate: null,
+      description: 'Capital inicial em Real',
+      saleId: null,
+      purchaseOrderId: null,
+      createdAt: now,
+    },
+    {
+      id: 'cm-seed-init-pyg',
+      movementDate: today,
+      movementType: 'manual_in',
+      deltaBrl: 0,
+      deltaPyg: 350000,
+      exchangeRate: null,
+      description: 'Fundo de troco em Guarani',
+      saleId: null,
+      purchaseOrderId: null,
+      createdAt: now,
+    },
+  ];
+
   return {
     settings: { ...DEFAULT_APP_SETTINGS, updatedAt: now },
     products,
     purchaseOrders,
     sales,
+    cashMovements,
   };
 }
 
@@ -176,7 +234,14 @@ export class LocalDemoRepository implements DataRepository {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
       if (raw) {
-        return JSON.parse(raw) as AppDataBundle;
+        const parsed = JSON.parse(raw) as Partial<AppDataBundle>;
+        return {
+          settings: parsed.settings ?? { ...DEFAULT_APP_SETTINGS },
+          products: parsed.products ?? [],
+          purchaseOrders: parsed.purchaseOrders ?? [],
+          sales: parsed.sales ?? [],
+          cashMovements: parsed.cashMovements ?? [],
+        };
       }
     } catch {
       // Fallback to fresh seed data
@@ -233,6 +298,7 @@ export class LocalDemoRepository implements DataRepository {
       products: [...data.products].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR')),
       purchaseOrders: [...data.purchaseOrders],
       sales: [...data.sales],
+      cashMovements: [...data.cashMovements],
     };
   }
 
@@ -262,6 +328,8 @@ export class LocalDemoRepository implements DataRepository {
 
     const store = this.readStore();
     const now = new Date().toISOString();
+    const orderDate = input.purchaseDate || getLocalTodayIso();
+    const orderId = makeId();
 
     const allocation = calculatePurchaseAllocation(
       input.items.map((item, idx) => ({
@@ -324,8 +392,8 @@ export class LocalDemoRepository implements DataRepository {
     });
 
     const newOrder: PurchaseOrder = {
-      id: makeId(),
-      purchaseDate: input.purchaseDate || todayIso(),
+      id: orderId,
+      purchaseDate: orderDate,
       exchangeRate: input.exchangeRate,
       freightBrl: input.freightBrl,
       merchandiseTotalBrl: allocation.merchandiseTotalBrl,
@@ -335,10 +403,30 @@ export class LocalDemoRepository implements DataRepository {
       items: orderItems,
     };
 
+    const shouldDeduct = input.deductFromCash !== false && allocation.totalBrl > 0;
+    const nextMovements: CashMovement[] = shouldDeduct
+      ? [
+          {
+            id: makeId(),
+            movementDate: orderDate,
+            movementType: 'purchase_out',
+            deltaBrl: -allocation.totalBrl,
+            deltaPyg: 0,
+            exchangeRate: input.exchangeRate,
+            description: input.notes?.trim() || 'Compra de mercadoria (R$)',
+            saleId: null,
+            purchaseOrderId: orderId,
+            createdAt: now,
+          },
+          ...store.cashMovements,
+        ]
+      : store.cashMovements;
+
     this.writeStore({
       ...store,
       products: nextProducts,
       purchaseOrders: [newOrder, ...store.purchaseOrders],
+      cashMovements: nextMovements,
     });
   }
 
@@ -352,6 +440,8 @@ export class LocalDemoRepository implements DataRepository {
 
     const store = this.readStore();
     const now = new Date().toISOString();
+    const saleDate = input.saleDate || getLocalTodayIso();
+    const saleId = makeId();
     let nextProducts = [...store.products];
     let totalCostPyg = 0;
 
@@ -389,14 +479,23 @@ export class LocalDemoRepository implements DataRepository {
       };
     });
 
+    const receivedPyg = Math.max(0, Math.round(input.receivedPyg));
+    const receivedBrl = Number(Math.max(0, input.receivedBrl).toFixed(2));
+    const title = input.title?.trim() || undefined;
+
     const newSale: Sale = {
-      id: makeId(),
-      saleDate: input.saleDate || todayIso(),
+      id: saleId,
+      saleDate,
       saleType: input.saleType,
-      title: input.title?.trim() || undefined,
+      title,
       raffleInputMode: input.raffleInputMode ?? null,
       raffleNumbersQty: input.raffleNumbersQty ?? null,
       raffleNumberPricePyg: input.raffleNumberPricePyg ?? null,
+      raffleNumbersBrlQty: input.raffleNumbersBrlQty ?? null,
+      raffleNumberPriceBrl: input.raffleNumberPriceBrl ?? null,
+      exchangeRate: input.exchangeRate ?? null,
+      receivedPyg,
+      receivedBrl,
       referenceRetailPyg: input.referenceRetailPyg,
       totalCostPyg,
       totalRevenuePyg: Math.round(input.totalRevenuePyg),
@@ -405,10 +504,31 @@ export class LocalDemoRepository implements DataRepository {
       items: saleItems,
     };
 
+    const nextMovements: CashMovement[] =
+      receivedPyg > 0 || receivedBrl > 0
+        ? [
+            {
+              id: makeId(),
+              movementDate: saleDate,
+              movementType: 'sale_in',
+              deltaBrl: receivedBrl,
+              deltaPyg: receivedPyg,
+              exchangeRate: input.exchangeRate ?? null,
+              description:
+                title || (input.saleType === 'raffle' ? 'Kit / Sorteio' : 'Venda avulsa'),
+              saleId,
+              purchaseOrderId: null,
+              createdAt: now,
+            },
+            ...store.cashMovements,
+          ]
+        : store.cashMovements;
+
     this.writeStore({
       ...store,
       products: nextProducts,
       sales: [newSale, ...store.sales],
+      cashMovements: nextMovements,
     });
   }
 
@@ -438,6 +558,90 @@ export class LocalDemoRepository implements DataRepository {
       ...store,
       products: nextProducts,
       sales: store.sales.filter((s) => s.id !== saleId),
+      cashMovements: store.cashMovements.filter((m) => m.saleId !== saleId),
+    });
+  }
+
+  async createCashExchange(input: CreateCashExchangeInput): Promise<void> {
+    if (input.amountPyg <= 0 || input.amountBrl <= 0) {
+      throw new Error('Informe valores maiores que zero em Gs. e em R$.');
+    }
+
+    const rate = calculateImpliedRate(input.amountPyg, input.amountBrl);
+    if (!rate) {
+      throw new Error('Não foi possível calcular a cotação da conversão.');
+    }
+
+    const store = this.readStore();
+    const now = new Date().toISOString();
+    const cleanPyg = Math.round(input.amountPyg);
+    const cleanBrl = Number(input.amountBrl.toFixed(2));
+    const isPygToBrl = input.direction === 'pyg_to_brl';
+
+    const movement: CashMovement = {
+      id: makeId(),
+      movementDate: input.movementDate || getLocalTodayIso(),
+      movementType: 'exchange',
+      deltaPyg: isPygToBrl ? -cleanPyg : cleanPyg,
+      deltaBrl: isPygToBrl ? cleanBrl : -cleanBrl,
+      exchangeRate: rate,
+      description:
+        input.description?.trim() ||
+        (isPygToBrl ? 'Conversão Gs. → R$' : 'Conversão R$ → Gs.'),
+      saleId: null,
+      purchaseOrderId: null,
+      createdAt: now,
+    };
+
+    this.writeStore({
+      ...store,
+      cashMovements: [movement, ...store.cashMovements],
+    });
+  }
+
+  async createManualCashMovement(input: CreateManualCashMovementInput): Promise<void> {
+    if (input.amount <= 0) {
+      throw new Error('Valor deve ser maior que zero.');
+    }
+
+    const store = this.readStore();
+    const now = new Date().toISOString();
+    const sign = input.movementType === 'manual_in' ? 1 : -1;
+
+    const movement: CashMovement = {
+      id: makeId(),
+      movementDate: input.movementDate || getLocalTodayIso(),
+      movementType: input.movementType,
+      deltaBrl: input.currency === 'BRL' ? Number((input.amount * sign).toFixed(2)) : 0,
+      deltaPyg: input.currency === 'PYG' ? Math.round(input.amount) * sign : 0,
+      exchangeRate: null,
+      description: input.description.trim() || 'Movimento manual',
+      saleId: null,
+      purchaseOrderId: null,
+      createdAt: now,
+    };
+
+    this.writeStore({
+      ...store,
+      cashMovements: [movement, ...store.cashMovements],
+    });
+  }
+
+  async deleteCashMovement(movementId: string): Promise<void> {
+    const store = this.readStore();
+    const target = store.cashMovements.find((m) => m.id === movementId);
+    if (!target) {
+      throw new Error('Movimentação não encontrada.');
+    }
+    if (target.movementType === 'sale_in' || target.movementType === 'purchase_out') {
+      throw new Error(
+        'Movimentações vinculadas a vendas ou compras devem ser estornadas na origem.'
+      );
+    }
+
+    this.writeStore({
+      ...store,
+      cashMovements: store.cashMovements.filter((m) => m.id !== movementId),
     });
   }
 }
