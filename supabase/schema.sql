@@ -1012,3 +1012,25 @@ begin
   delete from public.credit_accounts where id = p_account_id;
 end;
 $$;
+
+-- RPC auxiliar: Estornar quantidade ao estoque de um produto
+create or replace function public.restore_product_stock(
+  p_product_id uuid,
+  p_qty integer
+)
+returns void
+language plpgsql
+security invoker
+set search_path = public
+as $$
+begin
+  if p_qty is null or p_qty <= 0 then
+    raise exception 'Quantidade de estorno deve ser maior que zero.';
+  end if;
+
+  update public.products
+  set stock_qty = stock_qty + p_qty,
+      updated_at = now()
+  where id = p_product_id;
+end;
+$$;

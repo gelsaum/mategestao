@@ -442,11 +442,28 @@ export class SupabaseRepository implements DataRepository {
   }
 
   async deleteSale(saleId: string): Promise<void> {
-    const { error } = await this.client.rpc('delete_sale_and_restore_stock', {
-      p_sale_id: saleId,
-    });
-    if (error) {
-      throw new Error(error.message);
+    const { data: items, error: itemsErr } = await this.client
+      .from('sale_items')
+      .select('product_id, quantity')
+      .eq('sale_id', saleId);
+
+    if (itemsErr) {
+      throw new Error(itemsErr.message);
+    }
+
+    const { error: deleteErr } = await this.client.from('sales').delete().eq('id', saleId);
+    if (deleteErr) {
+      throw new Error(deleteErr.message);
+    }
+
+    for (const item of items ?? []) {
+      const { error: stockErr } = await this.client.rpc('restore_product_stock', {
+        p_product_id: item.product_id,
+        p_qty: Number(item.quantity),
+      });
+      if (stockErr) {
+        throw new Error(stockErr.message);
+      }
     }
   }
 
@@ -530,20 +547,67 @@ export class SupabaseRepository implements DataRepository {
   }
 
   async unpayCreditInstallment(installmentId: string): Promise<void> {
-    const { error } = await this.client.rpc('unpay_credit_installment', {
-      p_installment_id: installmentId,
-    });
-    if (error) {
-      throw new Error(error.message);
+    const { data: inst, error: fetchErr } = await this.client
+      .from('credit_installments')
+      .select('cash_movement_id')
+      .eq('id', installmentId)
+      .maybeSingle();
+
+    if (fetchErr) {
+      throw new Error(fetchErr.message);
+    }
+
+    const { error: updateErr } = await this.client
+      .from('credit_installments')
+      .update({ status: 'pending', paid_at: null, cash_movement_id: null })
+      .eq('id', installmentId);
+
+    if (updateErr) {
+      throw new Error(updateErr.message);
+    }
+
+    if (inst?.cash_movement_id) {
+      const { error: cashErr } = await this.client
+        .from('cash_movements')
+        .delete()
+        .eq('id', inst.cash_movement_id);
+      if (cashErr) {
+        throw new Error(cashErr.message);
+      }
     }
   }
 
   async deleteCreditAccount(accountId: string): Promise<void> {
-    const { error } = await this.client.rpc('delete_credit_account', {
-      p_account_id: accountId,
-    });
-    if (error) {
-      throw new Error(error.message);
+    const { data: installments, error: fetchErr } = await this.client
+      .from('credit_installments')
+      .select('cash_movement_id')
+      .eq('credit_account_id', accountId);
+
+    if (fetchErr) {
+      throw new Error(fetchErr.message);
+    }
+
+    const cashIds = (installments ?? [])
+      .map((i) => i.cash_movement_id as string | null)
+      .filter((id): id is string => Boolean(id));
+
+    const { error: deleteErr } = await this.client
+      .from('credit_accounts')
+      .delete()
+      .eq('id', accountId);
+
+    if (deleteErr) {
+      throw new Error(deleteErr.message);
+    }
+
+    if (cashIds.length > 0) {
+      const { error: cashErr } = await this.client
+        .from('cash_movements')
+        .delete()
+        .in('id', cashIds);
+      if (cashErr) {
+        throw new Error(cashErr.message);
+      }
     }
   }
 }
