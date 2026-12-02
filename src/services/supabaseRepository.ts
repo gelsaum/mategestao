@@ -1,0 +1,321 @@
+import type { SupabaseClient, User } from '@supabase/supabase-js';
+import { DEFAULT_APP_SETTINGS } from '../domain/pricing';
+import type {
+  AppDataBundle,
+  AppSettings,
+  AuthUser,
+  CreatePurchaseOrderInput,
+  CreateSaleInput,
+  PricingMode,
+  Product,
+  PurchaseOrder,
+  RaffleInputMode,
+  RoundingStep,
+  Sale,
+  SaleType,
+} from '../types/domain';
+import type { DataRepository } from './repository';
+
+function mapUser(user: User | null): AuthUser | null {
+  if (!user) {
+    return null;
+  }
+  return {
+    id: user.id,
+    email: user.email ?? 'usuario@mategestao.app',
+  };
+}
+
+interface RawSettingsRow {
+  profit_percent: number | string;
+  pricing_mode: string;
+  rounding_step: number;
+  updated_at?: string;
+}
+
+interface RawProductRow {
+  id: string;
+  name: string;
+  normalized_name: string;
+  stock_qty: number;
+  real_unit_cost_pyg: number | string;
+  created_at: string;
+  updated_at: string;
+}
+
+interface RawPurchaseItemRow {
+  id: string;
+  product_id: string;
+  product_name: string;
+  quantity: number;
+  unit_price_brl: number | string;
+  share_percent: number | string;
+  allocated_freight_brl: number | string;
+  real_unit_cost_pyg: number | string;
+}
+
+interface RawPurchaseOrderRow {
+  id: string;
+  purchase_date: string;
+  exchange_rate: number | string;
+  freight_brl: number | string;
+  merchandise_total_brl: number | string;
+  total_cost_pyg: number | string;
+  notes: string | null;
+  created_at: string;
+  purchase_items?: RawPurchaseItemRow[];
+}
+
+interface RawSaleItemRow {
+  id: string;
+  product_id: string;
+  product_name: string;
+  quantity: number;
+  unit_cost_pyg: number | string;
+  unit_reference_price_pyg: number | string;
+  unit_sold_price_pyg: number | string | null;
+}
+
+interface RawSaleRow {
+  id: string;
+  sale_date: string;
+  sale_type: string;
+  title: string | null;
+  raffle_input_mode: string | null;
+  raffle_numbers_qty: number | null;
+  raffle_number_price_pyg: number | string | null;
+  reference_retail_pyg: number | string;
+  total_cost_pyg: number | string;
+  total_revenue_pyg: number | string;
+  real_profit_pyg: number | string;
+  created_at: string;
+  sale_items?: RawSaleItemRow[];
+}
+
+export class SupabaseRepository implements DataRepository {
+  readonly mode = 'supabase' as const;
+  private readonly client: SupabaseClient;
+
+  constructor(client: SupabaseClient) {
+    this.client = client;
+  }
+
+  async getCurrentUser(): Promise<AuthUser | null> {
+    const { data, error } = await this.client.auth.getSession();
+    if (error) {
+      throw new Error(error.message);
+    }
+    return mapUser(data.session?.user ?? null);
+  }
+
+  onAuthStateChange(callback: (user: AuthUser | null) => void): () => void {
+    const { data } = this.client.auth.onAuthStateChange((_event, session) => {
+      callback(mapUser(session?.user ?? null));
+    });
+    return () => {
+      data.subscription.unsubscribe();
+    };
+  }
+
+  async signIn(email: string, password: string): Promise<AuthUser> {
+    const { data, error } = await this.client.auth.signInWithPassword({
+      email: email.trim(),
+      password,
+    });
+    if (error) {
+      throw new Error(
+        error.message === 'Invalid login credentials'
+          ? 'E-mail ou senha incorretos.'
+          : error.message
+      );
+    }
+    const mapped = mapUser(data.user);
+    if (!mapped) {
+      throw new Error('Sessão não retornada pelo Supabase.');
+    }
+    return mapped;
+  }
+
+  async signOut(): Promise<void> {
+    const { error } = await this.client.auth.signOut();
+    if (error) {
+      throw new Error(error.message);
+    }
+  }
+
+  async loadAllData(): Promise<AppDataBundle> {
+    const [settingsRes, productsRes, ordersRes, salesRes] = await Promise.all([
+      this.client.from('app_settings').select('*').eq('id', 1).maybeSingle(),
+      this.client.from('products').select('*').order('name', { ascending: true }),
+      this.client
+        .from('purchase_orders')
+        .select('*, purchase_items(*)')
+        .order('purchase_date', { ascending: false })
+        .order('created_at', { ascending: false }),
+      this.client
+        .from('sales')
+        .select('*, sale_items(*)')
+        .order('sale_date', { ascending: false })
+        .order('created_at', { ascending: false }),
+    ]);
+
+    if (settingsRes.error) throw new Error(settingsRes.error.message);
+    if (productsRes.error) throw new Error(productsRes.error.message);
+    if (ordersRes.error) throw new Error(ordersRes.error.message);
+    if (salesRes.error) throw new Error(salesRes.error.message);
+
+    const rawSettings = settingsRes.data as RawSettingsRow | null;
+    const settings: AppSettings = rawSettings
+      ? {
+          profitPercent: Number(rawSettings.profit_percent),
+          pricingMode: (rawSettings.pricing_mode === 'margin' ? 'margin' : 'markup') as PricingMode,
+          roundingStep: ([1, 1000, 5000].includes(Number(rawSettings.rounding_step))
+            ? Number(rawSettings.rounding_step)
+            : 5000) as RoundingStep,
+          updatedAt: rawSettings.updated_at,
+        }
+      : { ...DEFAULT_APP_SETTINGS };
+
+    const products: Product[] = ((productsRes.data ?? []) as RawProductRow[]).map((row) => ({
+      id: row.id,
+      name: row.name,
+      normalizedName: row.normalized_name,
+      stockQty: Number(row.stock_qty),
+      realUnitCostPyg: Number(row.real_unit_cost_pyg),
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+    }));
+
+    const purchaseOrders: PurchaseOrder[] = ((ordersRes.data ?? []) as RawPurchaseOrderRow[]).map(
+      (row) => ({
+        id: row.id,
+        purchaseDate: row.purchase_date,
+        exchangeRate: Number(row.exchange_rate),
+        freightBrl: Number(row.freight_brl),
+        merchandiseTotalBrl: Number(row.merchandise_total_brl),
+        totalCostPyg: Number(row.total_cost_pyg),
+        notes: row.notes ?? undefined,
+        createdAt: row.created_at,
+        items: (row.purchase_items ?? []).map((item) => ({
+          id: item.id,
+          productId: item.product_id,
+          productName: item.product_name,
+          quantity: Number(item.quantity),
+          unitPriceBrl: Number(item.unit_price_brl),
+          sharePercent: Number(item.share_percent),
+          allocatedFreightBrl: Number(item.allocated_freight_brl),
+          realUnitCostPyg: Number(item.real_unit_cost_pyg),
+        })),
+      })
+    );
+
+    const sales: Sale[] = ((salesRes.data ?? []) as RawSaleRow[]).map((row) => ({
+      id: row.id,
+      saleDate: row.sale_date,
+      saleType: (row.sale_type === 'raffle' ? 'raffle' : 'single') as SaleType,
+      title: row.title ?? undefined,
+      raffleInputMode: (row.raffle_input_mode as RaffleInputMode | null) ?? null,
+      raffleNumbersQty: row.raffle_numbers_qty ?? null,
+      raffleNumberPricePyg:
+        row.raffle_number_price_pyg !== null ? Number(row.raffle_number_price_pyg) : null,
+      referenceRetailPyg: Number(row.reference_retail_pyg),
+      totalCostPyg: Number(row.total_cost_pyg),
+      totalRevenuePyg: Number(row.total_revenue_pyg),
+      realProfitPyg: Number(row.real_profit_pyg),
+      createdAt: row.created_at,
+      items: (row.sale_items ?? []).map((item) => ({
+        id: item.id,
+        productId: item.product_id,
+        productName: item.product_name,
+        quantity: Number(item.quantity),
+        unitCostPyg: Number(item.unit_cost_pyg),
+        unitReferencePricePyg: Number(item.unit_reference_price_pyg),
+        unitSoldPricePyg:
+          item.unit_sold_price_pyg !== null ? Number(item.unit_sold_price_pyg) : null,
+      })),
+    }));
+
+    return { settings, products, purchaseOrders, sales };
+  }
+
+  async updateSettings(settings: AppSettings): Promise<AppSettings> {
+    const user = await this.getCurrentUser();
+    const { data, error } = await this.client
+      .from('app_settings')
+      .upsert(
+        {
+          id: 1,
+          profit_percent: settings.profitPercent,
+          pricing_mode: settings.pricingMode,
+          rounding_step: settings.roundingStep,
+          updated_at: new Date().toISOString(),
+          updated_by: user?.id ?? null,
+        },
+        { onConflict: 'id' }
+      )
+      .select('*')
+      .single();
+
+    if (error) {
+      throw new Error(error.message);
+    }
+
+    const row = data as RawSettingsRow;
+    return {
+      profitPercent: Number(row.profit_percent),
+      pricingMode: (row.pricing_mode === 'margin' ? 'margin' : 'markup') as PricingMode,
+      roundingStep: Number(row.rounding_step) as RoundingStep,
+      updatedAt: row.updated_at,
+    };
+  }
+
+  async createPurchaseOrder(input: CreatePurchaseOrderInput): Promise<void> {
+    const { error } = await this.client.rpc('record_purchase_order', {
+      p_purchase_date: input.purchaseDate,
+      p_exchange_rate: input.exchangeRate,
+      p_freight_brl: input.freightBrl,
+      p_notes: input.notes ?? null,
+      p_items: input.items.map((item) => ({
+        product_name: item.productName.trim(),
+        quantity: item.quantity,
+        unit_price_brl: item.unitPriceBrl,
+      })),
+    });
+
+    if (error) {
+      throw new Error(error.message);
+    }
+  }
+
+  async createSale(input: CreateSaleInput): Promise<void> {
+    const { error } = await this.client.rpc('record_sale', {
+      p_sale_date: input.saleDate,
+      p_sale_type: input.saleType,
+      p_title: input.title ?? null,
+      p_raffle_input_mode: input.raffleInputMode ?? null,
+      p_raffle_numbers_qty: input.raffleNumbersQty ?? null,
+      p_raffle_number_price_pyg: input.raffleNumberPricePyg ?? null,
+      p_reference_retail_pyg: input.referenceRetailPyg,
+      p_total_revenue_pyg: input.totalRevenuePyg,
+      p_items: input.items.map((item) => ({
+        product_id: item.productId,
+        quantity: item.quantity,
+        unit_reference_price_pyg: item.unitReferencePricePyg,
+        unit_sold_price_pyg: item.unitSoldPricePyg ?? null,
+      })),
+    });
+
+    if (error) {
+      throw new Error(error.message);
+    }
+  }
+
+  async deleteSale(saleId: string): Promise<void> {
+    const { error } = await this.client.rpc('delete_sale_and_restore_stock', {
+      p_sale_id: saleId,
+    });
+    if (error) {
+      throw new Error(error.message);
+    }
+  }
+}

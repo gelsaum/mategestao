@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <rect width="512" height="512" rx="112" fill="#155E42" />
+  <circle cx="256" cy="256" r="196" fill="#0F4C35" />
+  <!-- Bomba -->
+  <path d="M312 118L244 260" stroke="#F8F7F4" stroke-width="24" stroke-linecap="round" />
+  <circle cx="318" cy="108" r="16" fill="#FDE68A" />
+  <!-- Cuia -->
+  <path
+    d="M158 228H354C354 316 318 378 256 378C194 378 158 316 158 228Z"
+    fill="#F8F7F4"
+  />
+  <path
+    d="M144 224C144 208 158 198 176 198H336C354 198 368 208 368 224C368 238 354 246 336 246H176C158 246 144 238 144 224Z"
+    fill="#D97706"
+  />
+  <!-- Leaf accent -->
+  <path
+    d="M256 274C284 274 304 294 304 322C276 322 256 302 256 274Z"
+    fill="#155E42"
+  />
+</svg>
