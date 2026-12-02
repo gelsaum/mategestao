@@ -10,6 +10,7 @@ node_modules
 dist
 coverage
 *.tsbuildinfo
+.netlify
 
 # OS / Editor
 .DS_Store
