@@ -82,11 +82,10 @@ describe('Ateliê do Mate End-to-End UI Flows', () => {
     await user.click(screen.getByRole('button', { name: /Kit \/ Sorteio/i }));
     await user.type(screen.getByLabelText(/Nome do Kit \/ Tapadita/i), 'Tapadita Chaleira VIP');
 
-    const select = screen.getByLabelText(/Montar itens do Kit/i);
-    const chaleiraOption = within(select)
-      .getAllByRole('option')
-      .find((opt) => opt.textContent?.includes('Chaleira Inox Tereré'))!;
-    await user.selectOptions(select, chaleiraOption.getAttribute('value')!);
+    const searchCombo = screen.getByLabelText(/Montar itens do Kit/i);
+    await user.click(searchCombo);
+    await user.type(searchCombo, 'Inox Terere');
+    await user.click(await screen.findByRole('option', { name: /Chaleira Inox Tereré/i }));
     await user.click(screen.getByRole('button', { name: 'Adicionar item à venda' }));
 
     // 25 números em Gs. (10.000) + 25 números em R$ (7) => Cotação 1.428,57 Gs./R$
@@ -117,7 +116,7 @@ describe('Ateliê do Mate End-to-End UI Flows', () => {
       const card = screen.getByText('Chaleira Inox Tereré').closest('article')!;
       expect(within(card).getByText('Saldo: 1 un.')).toBeInTheDocument();
     });
-  });
+  }, 15000);
 
   test('covers Vendas period presets, single sale in BRL, and Caixa manual entry', async () => {
     const user = userEvent.setup();
@@ -183,9 +182,11 @@ describe('Ateliê do Mate End-to-End UI Flows', () => {
     await user.click(within(nav).getByRole('button', { name: /Orçam\./i }));
     await screen.findByRole('heading', { level: 2, name: 'Simulador de Orçamento' });
 
-    // Select Cuia Porongo Premium (cost 65.000) and test 60% profit
-    const select = screen.getByLabelText('Produto do estoque');
-    await user.selectOptions(select, 'prod-cuia-porongo');
+    // Select Cuia Porongo Premium (cost 65.000) via smart search and test 60% profit
+    const quoteCombo = screen.getByLabelText('Produto do estoque');
+    await user.click(quoteCombo);
+    await user.type(quoteCombo, 'Porongo');
+    await user.click(await screen.findByRole('option', { name: /Cuia Porongo Premium/i }));
     await user.click(screen.getByRole('button', { name: '60%' }));
 
     // 65.000 * 1.6 = 104.000 -> rounded 5.000 = Gs. 105.000

@@ -87,6 +87,23 @@ export function normalizeProductName(name: string): string {
   return name.trim().replace(/\s+/g, ' ').toLowerCase();
 }
 
+function foldForSearch(text: string): string {
+  return text
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim()
+    .replace(/\s+/g, ' ')
+    .toLowerCase();
+}
+
+export function matchesProductSearch(productName: string, query: string): boolean {
+  const foldedQuery = foldForSearch(query);
+  if (!foldedQuery) return true;
+  const haystack = foldForSearch(productName);
+  const tokens = foldedQuery.split(' ').filter(Boolean);
+  return tokens.every((token) => haystack.includes(token));
+}
+
 export function roundGuarani(amount: number, step: RoundingStep): number {
   if (!Number.isFinite(amount) || amount <= 0) {
     return 0;

@@ -14,6 +14,7 @@ import {
   getLocalTodayIso,
   getProductPricingCost,
   isDateInRange,
+  matchesProductSearch,
   normalizeProductName,
   parseDecimalInput,
   parseIntegerInput,
@@ -252,5 +253,19 @@ describe('currency formatters & input parsers', () => {
     expect(getProductPricingCost({ realUnitCostPyg: 90000, lastUnitCostPyg: 0 }, 'replacement')).toBe(
       90000
     );
+  });
+
+  test('matchesProductSearch finds substrings across words regardless of accents or order', () => {
+    const name = 'Garrafa Térmica Valentina 1L Preto';
+    expect(matchesProductSearch(name, 'valentina')).toBe(true);
+    expect(matchesProductSearch(name, '1L')).toBe(true);
+    expect(matchesProductSearch(name, '1l')).toBe(true);
+    expect(matchesProductSearch(name, 'preto')).toBe(true);
+    expect(matchesProductSearch(name, 'termica')).toBe(true);
+    expect(matchesProductSearch(name, 'preto valentina')).toBe(true);
+    expect(matchesProductSearch(name, 'garrafa 1l')).toBe(true);
+    expect(matchesProductSearch(name, '   ')).toBe(true);
+    expect(matchesProductSearch(name, 'branco')).toBe(false);
+    expect(matchesProductSearch(name, 'valentina azul')).toBe(false);
   });
 });

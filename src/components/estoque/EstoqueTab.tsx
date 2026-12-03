@@ -5,7 +5,7 @@ import {
   calculateProductPricing,
   formatGs,
   getProductPricingCost,
-  normalizeProductName,
+  matchesProductSearch,
 } from '../../domain/pricing';
 
 type StockFilter = 'all' | 'in_stock' | 'zero';
@@ -26,11 +26,10 @@ export function EstoqueTab() {
   }, [products]);
 
   const filteredProducts = useMemo(() => {
-    const normalizedQuery = normalizeProductName(query);
     return products.filter((product) => {
       if (filter === 'in_stock' && product.stockQty <= 0) return false;
       if (filter === 'zero' && product.stockQty > 0) return false;
-      if (normalizedQuery && !product.normalizedName.includes(normalizedQuery)) {
+      if (query.trim() && !matchesProductSearch(product.name, query)) {
         return false;
       }
       return true;

@@ -1,6 +1,6 @@
 import { Check, PlusCircle, Search } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { normalizeProductName } from '../../domain/pricing';
+import { matchesProductSearch, normalizeProductName } from '../../domain/pricing';
 import type { Product } from '../../types/domain';
 
 interface ProductComboboxProps {
@@ -21,12 +21,12 @@ export function ProductCombobox({ products, value, onChange }: ProductComboboxPr
 
   const filtered = useMemo(() => {
     if (!normalizedValue) {
-      return products.slice(0, 8);
+      return products.slice(0, 20);
     }
     return products
-      .filter((p) => p.normalizedName.includes(normalizedValue))
-      .slice(0, 8);
-  }, [products, normalizedValue]);
+      .filter((p) => matchesProductSearch(p.name, value))
+      .slice(0, 20);
+  }, [products, normalizedValue, value]);
 
   const showNewHint = Boolean(value.trim()) && !exactMatch;
 

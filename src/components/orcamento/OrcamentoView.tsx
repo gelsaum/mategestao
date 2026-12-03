@@ -19,6 +19,7 @@ import {
 } from '../../domain/pricing';
 import { fetchBrlToPygRate } from '../../services/exchangeRate';
 import type { PricingMode, RoundingStep } from '../../types/domain';
+import { ProductSearchSelect } from '../common/ProductSearchSelect';
 
 const PROFIT_CHIPS = [20, 30, 40, 50, 60, 80];
 
@@ -63,6 +64,19 @@ export function OrcamentoView({ onSendToCredit }: OrcamentoViewProps) {
 
   const activeProductId = selectedProductId || products[0]?.id || '';
   const previewProduct = productMap.get(activeProductId) ?? null;
+
+  const quoteProductOptions = useMemo(
+    () =>
+      products.map((p) => {
+        const repCost = p.lastUnitCostPyg > 0 ? p.lastUnitCostPyg : p.realUnitCostPyg;
+        return {
+          id: p.id,
+          name: p.name,
+          metaText: `Reposição ${formatGs(repCost)}`,
+        };
+      }),
+    [products]
+  );
 
   const localSettings = useMemo(
     () => ({
@@ -254,49 +268,53 @@ export function OrcamentoView({ onSendToCredit }: OrcamentoViewProps) {
 
         {/* Selecionar Produto */}
         <div className="space-y-2">
-          <label htmlFor="quote-product-select" className="block text-xs font-bold text-stone-800">
-            Produto do estoque
-          </label>
-
           {products.length === 0 ? (
-            <p className="text-xs text-amber-800 bg-amber-50 p-2.5 rounded-xl border border-amber-200">
-              Nenhum produto cadastrado ainda. Cadastre em Compras.
-            </p>
+            <>
+              <p className="text-xs font-bold text-stone-800">Produto do estoque</p>
+              <p className="text-xs text-amber-800 bg-amber-50 p-2.5 rounded-xl border border-amber-200">
+                Nenhum produto cadastrado ainda. Cadastre em Compras.
+              </p>
+            </>
           ) : (
-            <div className="grid grid-cols-12 gap-2">
-              <select
+            <div className="space-y-2">
+              <ProductSearchSelect
                 id="quote-product-select"
-                value={activeProductId}
-                onChange={(e) => setSelectedProductId(e.target.value)}
-                className="col-span-8 h-10 px-2.5 rounded-xl border border-stone-300 bg-stone-50/70 text-xs font-semibold text-stone-900 focus:outline-none focus:ring-2 focus:ring-[#4A6128] focus:bg-white"
-              >
-                {products.map((p) => {
-                  const repCost = p.lastUnitCostPyg > 0 ? p.lastUnitCostPyg : p.realUnitCostPyg;
-                  return (
-                    <option key={p.id} value={p.id}>
-                      {p.name} (Reposição {formatGs(repCost)})
-                    </option>
-                  );
-                })}
-              </select>
-
-              <input
-                type="text"
-                inputMode="numeric"
-                aria-label="Quantidade no orçamento"
-                value={qtyRaw}
-                onChange={(e) => setQtyRaw(e.target.value)}
-                className="col-span-2 h-10 px-2 rounded-xl border border-stone-300 bg-white text-xs text-center font-bold tabular-nums focus:outline-none focus:ring-2 focus:ring-[#4A6128]"
+                label="Produto do estoque"
+                options={quoteProductOptions}
+                selectedId={activeProductId}
+                onSelect={setSelectedProductId}
+                placeholder="Buscar produto por nome, marca, tamanho ou cor..."
               />
 
-              <button
-                type="button"
-                onClick={handleAddToQuote}
-                aria-label="Adicionar ao orçamento"
-                className="col-span-2 h-10 rounded-xl bg-stone-900 hover:bg-stone-800 text-white flex items-center justify-center transition-colors"
-              >
-                <Plus className="w-4 h-4" />
-              </button>
+              <div className="grid grid-cols-12 gap-2">
+                <div className="col-span-4 flex items-center gap-1.5">
+                  <label
+                    htmlFor="quote-item-qty"
+                    className="text-[11px] font-bold text-stone-600 shrink-0"
+                  >
+                    Qtd:
+                  </label>
+                  <input
+                    id="quote-item-qty"
+                    type="text"
+                    inputMode="numeric"
+                    aria-label="Quantidade no orçamento"
+                    value={qtyRaw}
+                    onChange={(e) => setQtyRaw(e.target.value)}
+                    className="w-full h-10 px-2 rounded-xl border border-stone-300 bg-white text-xs text-center font-bold tabular-nums focus:outline-none focus:ring-2 focus:ring-[#4A6128]"
+                  />
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleAddToQuote}
+                  aria-label="Adicionar ao orçamento"
+                  className="col-span-8 h-10 rounded-xl bg-stone-900 hover:bg-stone-800 text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-colors"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>Adicionar ao orçamento</span>
+                </button>
+              </div>
             </div>
           )}
         </div>

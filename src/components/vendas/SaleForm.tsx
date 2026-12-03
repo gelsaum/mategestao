@@ -24,6 +24,7 @@ import {
 } from '../../domain/pricing';
 import { fetchBrlToPygRate } from '../../services/exchangeRate';
 import type { CashCurrency, RaffleInputMode, SaleType } from '../../types/domain';
+import { ProductSearchSelect } from '../common/ProductSearchSelect';
 import type { QuotePrefillPayload } from '../orcamento/OrcamentoView';
 import { InstallmentSection } from './InstallmentSection';
 
@@ -145,6 +146,20 @@ export function SaleForm({
     }
     return map;
   }, [lines]);
+
+  const saleProductOptions = useMemo(
+    () =>
+      availableProducts.map((p) => {
+        const used = usedQtyByProduct.get(p.id) ?? 0;
+        const remaining = Math.max(0, p.stockQty - used);
+        return {
+          id: p.id,
+          name: p.name,
+          metaText: `Disp: ${remaining}`,
+        };
+      }),
+    [availableProducts, usedQtyByProduct]
+  );
 
   async function handleSuggestRate() {
     setFetchingRate(true);
@@ -622,50 +637,61 @@ export function SaleForm({
 
       {/* Selecionar itens do estoque */}
       <div className="p-3 rounded-xl bg-stone-50 border border-stone-200/80 space-y-2">
-        <label htmlFor="sale-product-select" className="block text-xs font-bold text-stone-800">
-          {saleType === 'raffle' ? 'Montar itens do Kit / Sorteio' : 'Montar pedido (itens do estoque)'}
-        </label>
-
         {availableProducts.length === 0 ? (
-          <p className="text-xs text-amber-800 bg-amber-50 p-2.5 rounded-lg border border-amber-200">
-            Nenhum produto com saldo disponível. Registre uma compra na aba Compras.
-          </p>
+          <>
+            <p className="text-xs font-bold text-stone-800">
+              {saleType === 'raffle'
+                ? 'Montar itens do Kit / Sorteio'
+                : 'Montar pedido (itens do estoque)'}
+            </p>
+            <p className="text-xs text-amber-800 bg-amber-50 p-2.5 rounded-lg border border-amber-200">
+              Nenhum produto com saldo disponível. Registre uma compra na aba Compras.
+            </p>
+          </>
         ) : (
-          <div className="grid grid-cols-12 gap-2">
-            <select
+          <div className="space-y-2">
+            <ProductSearchSelect
               id="sale-product-select"
-              value={selectedProductId || availableProducts[0]?.id || ''}
-              onChange={(e) => setSelectedProductId(e.target.value)}
-              className="col-span-8 h-10 px-2.5 rounded-xl border border-stone-300 bg-white text-xs font-semibold text-stone-900 focus:outline-none focus:ring-2 focus:ring-[#4A6128]"
-            >
-              {availableProducts.map((p) => {
-                const used = usedQtyByProduct.get(p.id) ?? 0;
-                const remaining = Math.max(0, p.stockQty - used);
-                return (
-                  <option key={p.id} value={p.id}>
-                    {p.name} (disp: {remaining})
-                  </option>
-                );
-              })}
-            </select>
-
-            <input
-              type="text"
-              inputMode="numeric"
-              aria-label="Quantidade"
-              value={lineQtyRaw}
-              onChange={(e) => setLineQtyRaw(e.target.value)}
-              className="col-span-2 h-10 px-2 rounded-xl border border-stone-300 bg-white text-xs text-center font-bold tabular-nums focus:outline-none focus:ring-2 focus:ring-[#4A6128]"
+              label={
+                saleType === 'raffle'
+                  ? 'Montar itens do Kit / Sorteio'
+                  : 'Montar pedido (itens do estoque)'
+              }
+              options={saleProductOptions}
+              selectedId={selectedProductId || availableProducts[0]?.id || ''}
+              onSelect={setSelectedProductId}
+              placeholder="Buscar produto por nome, cor, marca ou tamanho..."
             />
 
-            <button
-              type="button"
-              onClick={handleAddLine}
-              aria-label="Adicionar item à venda"
-              className="col-span-2 h-10 rounded-xl bg-stone-900 hover:bg-stone-800 text-white flex items-center justify-center transition-colors"
-            >
-              <Plus className="w-4 h-4" />
-            </button>
+            <div className="grid grid-cols-12 gap-2">
+              <div className="col-span-4 flex items-center gap-1.5">
+                <label
+                  htmlFor="sale-item-qty"
+                  className="text-[11px] font-bold text-stone-600 shrink-0"
+                >
+                  Qtd:
+                </label>
+                <input
+                  id="sale-item-qty"
+                  type="text"
+                  inputMode="numeric"
+                  aria-label="Quantidade"
+                  value={lineQtyRaw}
+                  onChange={(e) => setLineQtyRaw(e.target.value)}
+                  className="w-full h-10 px-2 rounded-xl border border-stone-300 bg-white text-xs text-center font-bold tabular-nums focus:outline-none focus:ring-2 focus:ring-[#4A6128]"
+                />
+              </div>
+
+              <button
+                type="button"
+                onClick={handleAddLine}
+                aria-label="Adicionar item à venda"
+                className="col-span-8 h-10 rounded-xl bg-stone-900 hover:bg-stone-800 text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-colors"
+              >
+                <Plus className="w-4 h-4" />
+                <span>Adicionar ao pedido</span>
+              </button>
+            </div>
           </div>
         )}
       </div>
