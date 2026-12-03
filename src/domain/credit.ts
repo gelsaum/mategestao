@@ -225,19 +225,19 @@ export function buildWhatsappQuoteText(params: {
   exchangeRate?: number | null;
   installmentsCount?: number;
 }): string {
-  const lines = ['*Orçamento Ateliê do Mate*'];
+  const lines = ['Orçamento Ateliê do Mate'];
   for (const item of params.items) {
     const subtotal = item.quantity * item.unitPricePyg;
     lines.push(`• ${item.quantity}x ${item.name} — ${formatGs(subtotal)}`);
   }
   lines.push('');
-  lines.push(`*Total à vista:* ${formatGs(params.totalPyg)}`);
+  lines.push(`Total à vista: ${formatGs(params.totalPyg)}`);
   if (params.exchangeRate && params.exchangeRate > 0) {
-    lines.push(`*Em Real:* ${formatBrl(params.totalPyg / params.exchangeRate)}`);
+    lines.push(`Em Real: ${formatBrl(params.totalPyg / params.exchangeRate)}`);
   }
   if (params.installmentsCount && params.installmentsCount > 1) {
     const each = Math.ceil(params.totalPyg / params.installmentsCount);
-    lines.push(`*Parcelado (${params.installmentsCount}x):* ${formatGs(each)}/mês`);
+    lines.push(`Parcelado (${params.installmentsCount}x): ${formatGs(each)}/mês`);
   }
   return lines.join('\n');
 }

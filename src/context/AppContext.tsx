@@ -20,10 +20,12 @@ import type {
   CreateManualCashMovementInput,
   CreatePurchaseOrderInput,
   CreateSaleInput,
+  CreateSavedQuoteInput,
   CreditAccount,
   Product,
   PurchaseOrder,
   Sale,
+  SavedQuote,
 } from '../types/domain';
 
 export interface ToastMessage {
@@ -44,6 +46,7 @@ interface AppContextValue {
   cashMovements: CashMovement[];
   creditAccounts: CreditAccount[];
   creditSummary: CreditAlertSummary;
+  savedQuotes: SavedQuote[];
   toast: ToastMessage | null;
   signIn: (email: string, password: string) => Promise<void>;
   signOut: () => Promise<void>;
@@ -64,6 +67,8 @@ interface AppContextValue {
   ) => Promise<void>;
   revertInstallmentPaid: (installmentId: string) => Promise<void>;
   removeCreditAccount: (accountId: string) => Promise<void>;
+  saveQuote: (input: CreateSavedQuoteInput) => Promise<void>;
+  removeSavedQuote: (quoteId: string) => Promise<void>;
   showToast: (text: string, type?: ToastMessage['type']) => void;
   clearToast: () => void;
 }
@@ -86,6 +91,7 @@ export function AppProvider({ children, repository = dataRepository }: AppProvid
   const [sales, setSales] = useState<Sale[]>([]);
   const [cashMovements, setCashMovements] = useState<CashMovement[]>([]);
   const [creditAccounts, setCreditAccounts] = useState<CreditAccount[]>([]);
+  const [savedQuotes, setSavedQuotes] = useState<SavedQuote[]>([]);
   const [toast, setToast] = useState<ToastMessage | null>(null);
 
   const showToast = useCallback((text: string, type: ToastMessage['type'] = 'success') => {
@@ -114,6 +120,7 @@ export function AppProvider({ children, repository = dataRepository }: AppProvid
       setSales(bundle.sales);
       setCashMovements(bundle.cashMovements);
       setCreditAccounts(bundle.creditAccounts);
+      setSavedQuotes(bundle.savedQuotes);
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Erro ao carregar dados.';
       showToast(message, 'error');
@@ -152,6 +159,7 @@ export function AppProvider({ children, repository = dataRepository }: AppProvid
         setSales([]);
         setCashMovements([]);
         setCreditAccounts([]);
+        setSavedQuotes([]);
       }
     });
 
@@ -291,6 +299,24 @@ export function AppProvider({ children, repository = dataRepository }: AppProvid
     [repository, refreshData, showToast]
   );
 
+  const saveQuote = useCallback(
+    async (input: CreateSavedQuoteInput) => {
+      await repository.createSavedQuote(input);
+      await refreshData();
+      showToast('Orçamento salvo! Você pode transformar em venda quando quiser.');
+    },
+    [repository, refreshData, showToast]
+  );
+
+  const removeSavedQuote = useCallback(
+    async (quoteId: string) => {
+      await repository.deleteSavedQuote(quoteId);
+      await refreshData();
+      showToast('Orçamento removido.', 'info');
+    },
+    [repository, refreshData, showToast]
+  );
+
   const creditSummary = useMemo(
     () => summarizeCreditAlerts(creditAccounts),
     [creditAccounts]
@@ -309,6 +335,7 @@ export function AppProvider({ children, repository = dataRepository }: AppProvid
       cashMovements,
       creditAccounts,
       creditSummary,
+      savedQuotes,
       toast,
       signIn,
       signOut,
@@ -325,6 +352,8 @@ export function AppProvider({ children, repository = dataRepository }: AppProvid
       markInstallmentPaid,
       revertInstallmentPaid,
       removeCreditAccount,
+      saveQuote,
+      removeSavedQuote,
       showToast,
       clearToast,
     }),
@@ -340,6 +369,7 @@ export function AppProvider({ children, repository = dataRepository }: AppProvid
       cashMovements,
       creditAccounts,
       creditSummary,
+      savedQuotes,
       toast,
       signIn,
       signOut,
@@ -356,6 +386,8 @@ export function AppProvider({ children, repository = dataRepository }: AppProvid
       markInstallmentPaid,
       revertInstallmentPaid,
       removeCreditAccount,
+      saveQuote,
+      removeSavedQuote,
       showToast,
       clearToast,
     ]

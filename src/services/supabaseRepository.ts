@@ -16,6 +16,7 @@ import type {
   CreateManualCashMovementInput,
   CreatePurchaseOrderInput,
   CreateSaleInput,
+  CreateSavedQuoteInput,
   CreditAccount,
   CreditInstallmentStatus,
   PricingCostBasis,
@@ -26,6 +27,8 @@ import type {
   RoundingStep,
   Sale,
   SaleType,
+  SavedQuote,
+  SavedQuoteItem,
 } from '../types/domain';
 import type { DataRepository } from './repository';
 
@@ -154,6 +157,18 @@ interface RawCreditAccountRow {
   credit_installments?: RawCreditInstallmentRow[];
 }
 
+interface RawSavedQuoteRow {
+  id: string;
+  customer_name: string | null;
+  quote_date: string;
+  exchange_rate: number | string | null;
+  total_cost_pyg: number | string;
+  total_price_pyg: number | string;
+  items: SavedQuoteItem[] | null;
+  notes: string | null;
+  created_at: string;
+}
+
 export class SupabaseRepository implements DataRepository {
   readonly mode = 'supabase' as const;
   private readonly client: SupabaseClient;
@@ -206,30 +221,35 @@ export class SupabaseRepository implements DataRepository {
   }
 
   async loadAllData(): Promise<AppDataBundle> {
-    const [settingsRes, productsRes, ordersRes, salesRes, cashRes, creditRes] = await Promise.all([
-      this.client.from('app_settings').select('*').eq('id', 1).maybeSingle(),
-      this.client.from('products').select('*').order('name', { ascending: true }),
-      this.client
-        .from('purchase_orders')
-        .select('*, purchase_items(*)')
-        .order('purchase_date', { ascending: false })
-        .order('created_at', { ascending: false }),
-      this.client
-        .from('sales')
-        .select('*, sale_items(*)')
-        .order('sale_date', { ascending: false })
-        .order('created_at', { ascending: false }),
-      this.client
-        .from('cash_movements')
-        .select('*')
-        .order('movement_date', { ascending: false })
-        .order('created_at', { ascending: false }),
-      this.client
-        .from('credit_accounts')
-        .select('*, credit_installments(*)')
-        .order('sale_date', { ascending: false })
-        .order('created_at', { ascending: false }),
-    ]);
+    const [settingsRes, productsRes, ordersRes, salesRes, cashRes, creditRes, quotesRes] =
+      await Promise.all([
+        this.client.from('app_settings').select('*').eq('id', 1).maybeSingle(),
+        this.client.from('products').select('*').order('name', { ascending: true }),
+        this.client
+          .from('purchase_orders')
+          .select('*, purchase_items(*)')
+          .order('purchase_date', { ascending: false })
+          .order('created_at', { ascending: false }),
+        this.client
+          .from('sales')
+          .select('*, sale_items(*)')
+          .order('sale_date', { ascending: false })
+          .order('created_at', { ascending: false }),
+        this.client
+          .from('cash_movements')
+          .select('*')
+          .order('movement_date', { ascending: false })
+          .order('created_at', { ascending: false }),
+        this.client
+          .from('credit_accounts')
+          .select('*, credit_installments(*)')
+          .order('sale_date', { ascending: false })
+          .order('created_at', { ascending: false }),
+        this.client
+          .from('saved_quotes')
+          .select('*')
+          .order('created_at', { ascending: false }),
+      ]);
 
     if (settingsRes.error) throw new Error(settingsRes.error.message);
     if (productsRes.error) throw new Error(productsRes.error.message);
@@ -237,6 +257,12 @@ export class SupabaseRepository implements DataRepository {
     if (salesRes.error) throw new Error(salesRes.error.message);
     if (cashRes.error) throw new Error(cashRes.error.message);
     if (creditRes.error) throw new Error(creditRes.error.message);
+    const ignoreMissingQuotesTable =
+      quotesRes.error?.code === '42P01' ||
+      quotesRes.error?.message?.includes('saved_quotes');
+    if (quotesRes.error && !ignoreMissingQuotesTable) {
+      throw new Error(quotesRes.error.message);
+    }
 
     const rawSettings = settingsRes.data as RawSettingsRow | null;
     const settings: AppSettings = rawSettings
@@ -375,7 +401,21 @@ export class SupabaseRepository implements DataRepository {
       })
     );
 
-    return { settings, products, purchaseOrders, sales, cashMovements, creditAccounts };
+    const savedQuotes: SavedQuote[] = (
+      (quotesRes.error ? [] : quotesRes.data ?? []) as RawSavedQuoteRow[]
+    ).map((row) => ({
+      id: row.id,
+      customerName: row.customer_name ?? undefined,
+      quoteDate: row.quote_date,
+      exchangeRate: row.exchange_rate != null ? Number(row.exchange_rate) : null,
+      totalCostPyg: Number(row.total_cost_pyg),
+      totalPricePyg: Number(row.total_price_pyg),
+      items: Array.isArray(row.items) ? row.items : [],
+      notes: row.notes ?? undefined,
+      createdAt: row.created_at,
+    }));
+
+    return { settings, products, purchaseOrders, sales, cashMovements, creditAccounts, savedQuotes };
   }
 
   async updateSettings(settings: AppSettings): Promise<AppSettings> {
@@ -903,6 +943,32 @@ export class SupabaseRepository implements DataRepository {
       if (cashErr) {
         throw new Error(cashErr.message);
       }
+    }
+  }
+
+  async createSavedQuote(input: CreateSavedQuoteInput): Promise<void> {
+    const user = await this.getCurrentUser();
+    const { error } = await this.client.from('saved_quotes').insert({
+      customer_name: input.customerName?.trim() || null,
+      quote_date: input.quoteDate,
+      exchange_rate:
+        input.exchangeRate != null && input.exchangeRate > 0 ? input.exchangeRate : null,
+      total_cost_pyg: Math.round(input.totalCostPyg),
+      total_price_pyg: Math.round(input.totalPricePyg),
+      items: input.items,
+      notes: input.notes?.trim() || null,
+      created_by: user?.id ?? null,
+    });
+
+    if (error) {
+      throw new Error(error.message);
+    }
+  }
+
+  async deleteSavedQuote(quoteId: string): Promise<void> {
+    const { error } = await this.client.from('saved_quotes').delete().eq('id', quoteId);
+    if (error) {
+      throw new Error(error.message);
     }
   }
 }

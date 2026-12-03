@@ -239,4 +239,35 @@ describe('LocalDemoRepository', () => {
     // Cash difference: originally -100 BRL, now -260 BRL => net -160 BRL
     expect(cashAfterEdit.balanceBrl).toBeCloseTo(cashAfterCreate.balanceBrl - 160, 2);
   });
+
+  test('creates and deletes saved quotes cleanly', async () => {
+    await repo.createSavedQuote({
+      customerName: 'Cliente Orçamento',
+      quoteDate: '2026-12-02',
+      exchangeRate: 1400,
+      totalCostPyg: 103000,
+      totalPricePyg: 185000,
+      items: [
+        {
+          productId: 'prod-cuia-porongo',
+          productName: 'Cuia Porongo Premium',
+          quantity: 1,
+          profitPercent: 60,
+          pricingMode: 'markup',
+          roundingStep: 5000,
+          unitCostPyg: 65000,
+          unitPricePyg: 105000,
+        },
+      ],
+    });
+
+    const loaded = await repo.loadAllData();
+    expect(loaded.savedQuotes).toHaveLength(1);
+    expect(loaded.savedQuotes[0].customerName).toBe('Cliente Orçamento');
+    expect(loaded.savedQuotes[0].totalPricePyg).toBe(185000);
+
+    await repo.deleteSavedQuote(loaded.savedQuotes[0].id);
+    const afterDelete = await repo.loadAllData();
+    expect(afterDelete.savedQuotes).toHaveLength(0);
+  });
 });

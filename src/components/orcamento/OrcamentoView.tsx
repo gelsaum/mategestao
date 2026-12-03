@@ -1,10 +1,12 @@
 import {
+  BookmarkPlus,
   Calculator,
   Copy,
   CreditCard,
   Globe,
   Loader2,
   Plus,
+  ShoppingCart,
   Trash2,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
@@ -14,16 +16,24 @@ import {
   calculateProductPricing,
   formatBrl,
   formatGs,
+  getLocalTodayIso,
   parseDecimalInput,
   parseIntegerInput,
 } from '../../domain/pricing';
 import { fetchBrlToPygRate } from '../../services/exchangeRate';
-import type { PricingMode, RoundingStep } from '../../types/domain';
+import type { PricingMode, RoundingStep, SavedQuote, SavedQuoteItem } from '../../types/domain';
 import { ProductSearchSelect } from '../common/ProductSearchSelect';
 
 const PROFIT_CHIPS = [30, 40, 50, 60, 80, 100];
 
+function formatDatePt(iso: string): string {
+  const [y, m, d] = iso.split('-');
+  return y && m && d ? `${d}/${m}/${y}` : iso;
+}
+
 export interface QuotePrefillPayload {
+  paymentTerm: 'cash' | 'credit';
+  customerName?: string;
   description: string;
   totalAmountPyg: number;
   exchangeRate: number | null;
@@ -40,11 +50,11 @@ interface QuoteLine {
 }
 
 interface OrcamentoViewProps {
-  onSendToCredit: (payload: QuotePrefillPayload) => void;
+  onSendToSale: (payload: QuotePrefillPayload) => void;
 }
 
-export function OrcamentoView({ onSendToCredit }: OrcamentoViewProps) {
-  const { products, settings, showToast } = useApp();
+export function OrcamentoView({ onSendToSale }: OrcamentoViewProps) {
+  const { products, settings, savedQuotes, saveQuote, removeSavedQuote, showToast } = useApp();
 
   const [profitRaw, setProfitRaw] = useState(String(settings.profitPercent));
   const [pricingMode, setPricingMode] = useState<PricingMode>(settings.pricingMode);
@@ -54,6 +64,8 @@ export function OrcamentoView({ onSendToCredit }: OrcamentoViewProps) {
 
   const [selectedProductId, setSelectedProductId] = useState('');
   const [qtyRaw, setQtyRaw] = useState('1');
+  const [quoteCustomerName, setQuoteCustomerName] = useState('');
+  const [savingQuote, setSavingQuote] = useState(false);
   const [quoteLines, setQuoteLines] = useState<QuoteLine[]>([]);
 
   const profitPercent = parseDecimalInput(profitRaw);
@@ -239,36 +251,118 @@ export function OrcamentoView({ onSendToCredit }: OrcamentoViewProps) {
     }
   }
 
-  function handleSendToCredit() {
-    const itemsToSend =
-      enrichedLines.length > 0
-        ? enrichedLines.map((l) => ({
-            productId: l.productId,
-            quantity: l.quantity,
-            unitPricePyg: l.unitSuggestedPyg,
-          }))
-        : previewProduct
-          ? [
-              {
-                productId: previewProduct.id,
-                quantity: Math.max(1, parseIntegerInput(qtyRaw)),
-                unitPricePyg: previewPricing?.suggestedPricePyg,
-              },
-            ]
-          : [];
+  function buildCurrentQuoteItems(): SavedQuoteItem[] {
+    if (enrichedLines.length > 0) {
+      return enrichedLines.map((l) => ({
+        productId: l.productId,
+        productName: l.product.name,
+        quantity: l.quantity,
+        profitPercent: l.profitPercent,
+        pricingMode: l.pricingMode,
+        roundingStep: l.roundingStep,
+        unitCostPyg: l.unitCostPyg,
+        unitPricePyg: l.unitSuggestedPyg,
+      }));
+    }
 
-    const description =
-      enrichedLines.length > 0
-        ? enrichedLines.map((l) => `${l.quantity}x ${l.product.name}`).join(', ')
-        : previewProduct
-          ? `${Math.max(1, parseIntegerInput(qtyRaw))}x ${previewProduct.name}`
-          : 'Orçamento parcelado';
+    if (previewProduct && previewPricing) {
+      return [
+        {
+          productId: previewProduct.id,
+          productName: previewProduct.name,
+          quantity: Math.max(1, parseIntegerInput(qtyRaw)),
+          profitPercent: localSettings.profitPercent,
+          pricingMode: localSettings.pricingMode,
+          roundingStep: localSettings.roundingStep,
+          unitCostPyg: previewPricing.costPyg,
+          unitPricePyg: previewPricing.suggestedPricePyg,
+        },
+      ];
+    }
 
-    onSendToCredit({
+    return [];
+  }
+
+  async function handleSaveQuote() {
+    const items = buildCurrentQuoteItems();
+    if (items.length === 0) {
+      showToast('Selecione ou adicione ao menos um produto.', 'error');
+      return;
+    }
+
+    setSavingQuote(true);
+    try {
+      await saveQuote({
+        customerName: quoteCustomerName.trim() || undefined,
+        quoteDate: getLocalTodayIso(),
+        exchangeRate: exchangeRate > 0 ? exchangeRate : null,
+        totalCostPyg: totals.totalCostPyg,
+        totalPricePyg: totals.totalPricePyg,
+        items,
+      });
+      setQuoteCustomerName('');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Erro ao salvar orçamento.', 'error');
+    } finally {
+      setSavingQuote(false);
+    }
+  }
+
+  async function handleCopySavedQuoteWhatsapp(quote: SavedQuote) {
+    const text = buildWhatsappQuoteText({
+      items: quote.items.map((item) => ({
+        name: item.productName,
+        quantity: item.quantity,
+        unitPricePyg: item.unitPricePyg,
+      })),
+      totalPyg: quote.totalPricePyg,
+      exchangeRate: quote.exchangeRate ?? null,
+      installmentsCount: 2,
+    });
+
+    try {
+      await navigator.clipboard.writeText(text);
+      showToast('Orçamento copiado para o WhatsApp!');
+    } catch {
+      showToast('Não foi possível copiar automaticamente.', 'info');
+    }
+  }
+
+  function handleSendCurrentToSale(paymentTerm: 'cash' | 'credit') {
+    const items = buildCurrentQuoteItems();
+    if (items.length === 0) {
+      showToast('Selecione ao menos um produto.', 'error');
+      return;
+    }
+
+    const description = items.map((i) => `${i.quantity}x ${i.productName}`).join(', ');
+    onSendToSale({
+      paymentTerm,
+      customerName: quoteCustomerName.trim() || undefined,
       description,
       totalAmountPyg: totals.totalPricePyg,
       exchangeRate: exchangeRate > 0 ? exchangeRate : null,
-      items: itemsToSend,
+      items: items.map((i) => ({
+        productId: i.productId,
+        quantity: i.quantity,
+        unitPricePyg: i.unitPricePyg,
+      })),
+    });
+  }
+
+  function handleConvertSavedQuote(quote: SavedQuote, paymentTerm: 'cash' | 'credit') {
+    const description = quote.items.map((i) => `${i.quantity}x ${i.productName}`).join(', ');
+    onSendToSale({
+      paymentTerm,
+      customerName: quote.customerName,
+      description,
+      totalAmountPyg: quote.totalPricePyg,
+      exchangeRate: quote.exchangeRate ?? (exchangeRate > 0 ? exchangeRate : null),
+      items: quote.items.map((i) => ({
+        productId: i.productId,
+        quantity: i.quantity,
+        unitPricePyg: i.unitPricePyg,
+      })),
     });
   }
 
@@ -598,6 +692,18 @@ export function OrcamentoView({ onSendToCredit }: OrcamentoViewProps) {
             )}
           </div>
 
+          <div>
+            <input
+              id="quote-customer-name"
+              type="text"
+              aria-label="Nome do cliente ou referência do orçamento"
+              value={quoteCustomerName}
+              onChange={(e) => setQuoteCustomerName(e.target.value)}
+              placeholder="Cliente / referência (opcional para salvar ou vender)"
+              className="w-full h-9 px-3 rounded-xl bg-white/10 border border-white/15 text-xs text-white placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-lilac-300"
+            />
+          </div>
+
           <div className="grid grid-cols-2 gap-2">
             <button
               type="button"
@@ -610,12 +716,132 @@ export function OrcamentoView({ onSendToCredit }: OrcamentoViewProps) {
 
             <button
               type="button"
-              onClick={handleSendToCredit}
+              disabled={savingQuote}
+              onClick={() => void handleSaveQuote()}
+              className="h-10 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-colors disabled:opacity-50"
+            >
+              <BookmarkPlus className="w-3.5 h-3.5" />
+              <span>{savingQuote ? 'Salvando...' : 'Salvar Orçamento'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleSendCurrentToSale('cash')}
+              className="h-10 rounded-xl bg-[#4A6128] hover:bg-[#3B4E20] text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-colors"
+            >
+              <ShoppingCart className="w-3.5 h-3.5" />
+              <span>Enviar para Venda</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleSendCurrentToSale('credit')}
               className="h-10 rounded-xl bg-lilac-600 hover:bg-lilac-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-colors"
             >
               <CreditCard className="w-3.5 h-3.5" />
               <span>Parcelar no Crédito</span>
             </button>
+          </div>
+        </section>
+      )}
+
+      {/* Orçamentos Salvos */}
+      {savedQuotes.length > 0 && (
+        <section className="space-y-2.5">
+          <div className="flex items-center justify-between px-1">
+            <h3 className="text-xs font-extrabold uppercase tracking-wider text-stone-600">
+              Orçamentos Salvos ({savedQuotes.length})
+            </h3>
+          </div>
+
+          <div className="space-y-2.5">
+            {savedQuotes.map((quote) => (
+              <article
+                key={quote.id}
+                className="bg-white rounded-2xl border border-stone-200/90 shadow-xs p-3.5 space-y-2.5"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <h4 className="text-xs font-extrabold text-stone-900 truncate">
+                      {quote.customerName || 'Orçamento salvo'}
+                    </h4>
+                    <p className="text-[11px] text-stone-500">
+                      {formatDatePt(quote.quoteDate)} · {quote.items.length}{' '}
+                      {quote.items.length === 1 ? 'item' : 'itens'}
+                    </p>
+                  </div>
+                  <div className="text-right shrink-0">
+                    <p className="text-xs font-extrabold text-[#4A6128] tabular-nums">
+                      {formatGs(quote.totalPricePyg)}
+                    </p>
+                    {quote.exchangeRate && quote.exchangeRate > 0 && (
+                      <p className="text-[10px] font-semibold text-stone-500 tabular-nums">
+                        {formatBrl(quote.totalPricePyg / quote.exchangeRate)}
+                      </p>
+                    )}
+                  </div>
+                </div>
+
+                <div className="space-y-1">
+                  {quote.items.map((item, idx) => (
+                    <div
+                      key={`${quote.id}-item-${idx}`}
+                      className="flex items-center justify-between gap-2 text-[11px] bg-stone-50 px-2.5 py-1.5 rounded-lg border border-stone-200/60"
+                    >
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <span className="font-semibold text-stone-800 truncate">
+                          {item.quantity}x {item.productName}
+                        </span>
+                        <span className="text-[9.5px] font-bold px-1.5 py-0.5 rounded-full bg-lilac-100 text-lilac-900 shrink-0 tabular-nums">
+                          +{item.profitPercent}%
+                        </span>
+                      </div>
+                      <span className="font-bold text-stone-700 shrink-0 tabular-nums">
+                        {formatGs(item.quantity * item.unitPricePyg)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="grid grid-cols-12 gap-1.5 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => handleConvertSavedQuote(quote, 'cash')}
+                    className="col-span-5 h-9 rounded-xl bg-[#4A6128] hover:bg-[#3B4E20] text-white text-[11px] font-bold flex items-center justify-center gap-1"
+                  >
+                    <ShoppingCart className="w-3.5 h-3.5" />
+                    <span>Virar Venda</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => handleConvertSavedQuote(quote, 'credit')}
+                    className="col-span-4 h-9 rounded-xl bg-lilac-600 hover:bg-lilac-700 text-white text-[11px] font-bold flex items-center justify-center gap-1"
+                  >
+                    <CreditCard className="w-3.5 h-3.5" />
+                    <span>Parcelar</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => void handleCopySavedQuoteWhatsapp(quote)}
+                    aria-label={`Copiar orçamento ${quote.customerName || 'salvo'}`}
+                    className="col-span-2 h-9 rounded-xl border border-stone-200 text-stone-600 hover:bg-stone-50 flex items-center justify-center"
+                  >
+                    <Copy className="w-3.5 h-3.5" />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => void removeSavedQuote(quote.id)}
+                    aria-label={`Excluir orçamento ${quote.customerName || 'salvo'}`}
+                    className="col-span-1 h-9 rounded-xl border border-stone-200 text-stone-400 hover:text-red-600 hover:bg-red-50 flex items-center justify-center"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </article>
+            ))}
           </div>
         </section>
       )}

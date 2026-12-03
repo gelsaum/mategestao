@@ -209,15 +209,34 @@ describe('Ateliê do Mate End-to-End UI Flows', () => {
     // Both individual percentages stay saved (+60% and +100%) and sum = Gs. 185.000
     expect(screen.getAllByText(/\+60% Markup/i).length).toBeGreaterThanOrEqual(2);
     expect(screen.getAllByText(/\+100% Markup/i).length).toBeGreaterThanOrEqual(2);
-    expect(await screen.findByText('Gs. 185.000')).toBeInTheDocument();
+    expect((await screen.findAllByText('Gs. 185.000')).length).toBeGreaterThanOrEqual(1);
 
     await user.click(screen.getByRole('button', { name: 'Copiar WhatsApp' }));
 
-    // Send quote to Venda Avulsa -> Prestação / Crédito
-    await user.click(screen.getByRole('button', { name: /Parcelar no Crédito/i }));
+    // Save quote with customer name, verify Saved Quotes list, test "Virar Venda" (à vista)
+    await user.type(
+      screen.getByLabelText(/Nome do cliente ou referência do orçamento/i),
+      'Cliente Salvo'
+    );
+    await user.click(screen.getByRole('button', { name: /Salvar Orçamento/i }));
+    await screen.findByText('Orçamentos Salvos (1)');
+    expect(screen.getByText('Cliente Salvo')).toBeInTheDocument();
+
+    // Test direct cash sale handoff ("Virar Venda")
+    await user.click(screen.getByRole('button', { name: /Virar Venda/i }));
+    await screen.findByRole('button', { name: /Registrar Venda e Baixar Estoque/i });
+    expect(screen.getByText('1x Cuia Porongo Premium')).toBeInTheDocument();
+    expect(screen.getByText('1x Bomba Inox Bojo 23cm')).toBeInTheDocument();
+    expect((await screen.findAllByText('Gs. 185.000')).length).toBeGreaterThanOrEqual(1);
+
+    // Return to Orçam. and convert the saved quote into Credit Sale ("Parcelar")
+    await user.click(within(nav).getByRole('button', { name: /Orçam\./i }));
+    await user.click(await screen.findByRole('button', { name: /^Parcelar$/i }));
     await screen.findByText('Dados do Cliente & Prestação');
 
-    await user.type(screen.getByLabelText('Nome do cliente'), 'Ana Cliente');
+    const creditCustomerInput = screen.getByLabelText('Nome do cliente');
+    await user.clear(creditCustomerInput);
+    await user.type(creditCustomerInput, 'Ana Cliente');
     await user.type(screen.getByLabelText(/Entrega \/ Entrada/i), '5000');
     await user.click(screen.getByRole('button', { name: '2x' }));
     await user.clear(screen.getByLabelText('1º Vencimento'));

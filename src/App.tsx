@@ -67,7 +67,7 @@ function AppContent() {
       )}
       {activeTab === 'caixa' && <CaixaTab />}
       {activeTab === 'orcamento' && (
-        <OrcamentoView onSendToCredit={handleSendToCredit} />
+        <OrcamentoView onSendToSale={handleSendToCredit} />
       )}
       {activeTab === 'config' && <ConfigTab />}
     </AppShell>

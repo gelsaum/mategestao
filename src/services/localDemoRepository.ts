@@ -17,11 +17,13 @@ import type {
   CreateManualCashMovementInput,
   CreatePurchaseOrderInput,
   CreateSaleInput,
+  CreateSavedQuoteInput,
   CreditAccount,
   CreditInstallment,
   Product,
   PurchaseOrder,
   Sale,
+  SavedQuote,
 } from '../types/domain';
 import type { DataRepository } from './repository';
 
@@ -273,6 +275,7 @@ export function createDemoSeedData(): AppDataBundle {
     sales,
     cashMovements,
     creditAccounts,
+    savedQuotes: [],
   };
 }
 
@@ -298,6 +301,7 @@ export class LocalDemoRepository implements DataRepository {
           sales: parsed.sales ?? [],
           cashMovements: parsed.cashMovements ?? [],
           creditAccounts: parsed.creditAccounts ?? [],
+          savedQuotes: parsed.savedQuotes ?? [],
         };
       }
     } catch {
@@ -357,6 +361,7 @@ export class LocalDemoRepository implements DataRepository {
       sales: [...data.sales],
       cashMovements: [...data.cashMovements],
       creditAccounts: [...data.creditAccounts],
+      savedQuotes: [...(data.savedQuotes ?? [])],
     };
   }
 
@@ -1158,6 +1163,39 @@ export class LocalDemoRepository implements DataRepository {
       ...store,
       cashMovements: store.cashMovements.filter((m) => !cashIds.has(m.id)),
       creditAccounts: store.creditAccounts.filter((a) => a.id !== accountId),
+    });
+  }
+
+  async createSavedQuote(input: CreateSavedQuoteInput): Promise<void> {
+    if (input.items.length === 0) {
+      throw new Error('Adicione ao menos um produto ao orçamento para salvar.');
+    }
+
+    const store = this.readStore();
+    const quote: SavedQuote = {
+      id: makeId(),
+      customerName: input.customerName?.trim() || undefined,
+      quoteDate: input.quoteDate || getLocalTodayIso(),
+      exchangeRate:
+        input.exchangeRate != null && input.exchangeRate > 0 ? input.exchangeRate : null,
+      totalCostPyg: Math.round(input.totalCostPyg),
+      totalPricePyg: Math.round(input.totalPricePyg),
+      items: input.items.map((item) => ({ ...item })),
+      notes: input.notes?.trim() || undefined,
+      createdAt: new Date().toISOString(),
+    };
+
+    this.writeStore({
+      ...store,
+      savedQuotes: [quote, ...(store.savedQuotes ?? [])],
+    });
+  }
+
+  async deleteSavedQuote(quoteId: string): Promise<void> {
+    const store = this.readStore();
+    this.writeStore({
+      ...store,
+      savedQuotes: (store.savedQuotes ?? []).filter((q) => q.id !== quoteId),
     });
   }
 }

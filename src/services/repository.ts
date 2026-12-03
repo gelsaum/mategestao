@@ -7,6 +7,7 @@ import type {
   CreateManualCashMovementInput,
   CreatePurchaseOrderInput,
   CreateSaleInput,
+  CreateSavedQuoteInput,
 } from '../types/domain';
 
 export interface DataRepository {
@@ -32,4 +33,6 @@ export interface DataRepository {
   ): Promise<void>;
   unpayCreditInstallment(installmentId: string): Promise<void>;
   deleteCreditAccount(accountId: string): Promise<void>;
+  createSavedQuote(input: CreateSavedQuoteInput): Promise<void>;
+  deleteSavedQuote(quoteId: string): Promise<void>;
 }

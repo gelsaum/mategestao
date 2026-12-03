@@ -1119,3 +1119,34 @@ begin
   where id = p_product_id;
 end;
 $$;
+
+create table if not exists public.saved_quotes (
+  id uuid primary key default gen_random_uuid(),
+  customer_name text,
+  quote_date date not null default current_date,
+  exchange_rate numeric(12,4),
+  total_cost_pyg bigint not null default 0,
+  total_price_pyg bigint not null default 0,
+  items jsonb not null default '[]'::jsonb,
+  notes text,
+  created_by uuid references auth.users(id),
+  created_at timestamptz not null default now()
+);
+
+create index if not exists idx_saved_quotes_created_at
+  on public.saved_quotes(created_at desc);
+
+alter table public.saved_quotes enable row level security;
+
+do $$
+begin
+  if not exists (
+    select 1 from pg_policies
+    where schemaname = 'public'
+      and tablename = 'saved_quotes'
+      and policyname = 'authenticated_all_saved_quotes'
+  ) then
+    create policy "authenticated_all_saved_quotes" on public.saved_quotes
+      for all to authenticated using (true) with check (true);
+  end if;
+end $$;

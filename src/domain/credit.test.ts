@@ -129,8 +129,9 @@ describe('WhatsApp text builders', () => {
     });
     expect(quote).toContain('Ateliê do Mate');
     expect(quote).toContain('2x Cuia Porongo');
-    expect(quote).toContain('Gs. 190.000');
+    expect(quote).toContain('Total à vista: Gs. 190.000');
     expect(quote).toContain('Parcelado (2x)');
+    expect(quote).not.toContain('*');
     expect(quote).not.toContain('Lucro');
 
     const reminder = buildWhatsappReminderText({

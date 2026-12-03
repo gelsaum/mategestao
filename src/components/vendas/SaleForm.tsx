@@ -108,36 +108,55 @@ export function SaleForm({
     [products]
   );
 
-  // Apply quote handoff from Orçamento -> Parcelar no Crédito
+  // Apply quote handoff from Orçamento -> Enviar para Venda / Parcelar no Crédito
   useEffect(() => {
     if (!creditPrefill) return;
     setSaleType('single');
-    setPaymentTerm('credit');
-    setTitle(creditPrefill.description);
-    setCreditCurrency('PYG');
-    setCreditTotalOverrideRaw(String(creditPrefill.totalAmountPyg));
+    setPaymentTerm(creditPrefill.paymentTerm);
+    setTitle(
+      creditPrefill.paymentTerm === 'cash'
+        ? creditPrefill.customerName || creditPrefill.description
+        : creditPrefill.description
+    );
+    if (creditPrefill.paymentTerm === 'cash') {
+      setSingleCurrency('PYG');
+    } else {
+      setCreditCustomerName(creditPrefill.customerName ?? '');
+      setCreditCurrency('PYG');
+      setCreditTotalOverrideRaw(String(creditPrefill.totalAmountPyg));
+    }
     if (creditPrefill.exchangeRate && creditPrefill.exchangeRate > 0) {
       setExchangeRateRaw(String(creditPrefill.exchangeRate));
     }
 
+    const skippedOutOfStock: string[] = [];
     const mappedLines: DraftSaleLine[] = creditPrefill.items
       .map((item, idx) => {
         const prod = productMap.get(item.productId);
-        if (!prod) return null;
+        if (!prod || prod.stockQty <= 0) {
+          if (prod) skippedOutOfStock.push(prod.name);
+          return null;
+        }
         const pricingCost = getProductPricingCost(prod, settings.costBasis ?? 'replacement');
         const pricing = calculateProductPricing(pricingCost, settings);
         return {
           id: `prefill-${idx}-${Date.now()}`,
           productId: prod.id,
-          quantity: item.quantity,
+          quantity: Math.min(item.quantity, prod.stockQty),
           unitSoldPricePyg: item.unitPricePyg ?? pricing.suggestedPricePyg,
         };
       })
       .filter((l): l is DraftSaleLine => l !== null);
 
     setLines(mappedLines);
+    if (skippedOutOfStock.length > 0) {
+      showToast(
+        `Sem saldo em estoque para: ${skippedOutOfStock.join(', ')}.`,
+        'info'
+      );
+    }
     onConsumeCreditPrefill?.();
-  }, [creditPrefill, productMap, settings, onConsumeCreditPrefill]);
+  }, [creditPrefill, productMap, settings, showToast, onConsumeCreditPrefill]);
 
   const usedQtyByProduct = useMemo(() => {
     const map = new Map<string, number>();

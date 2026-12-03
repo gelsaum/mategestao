@@ -226,6 +226,39 @@ export interface CreateCreditAccountInput {
   deductStock?: boolean;
 }
 
+export interface SavedQuoteItem {
+  productId: string;
+  productName: string;
+  quantity: number;
+  profitPercent: number;
+  pricingMode: PricingMode;
+  roundingStep: RoundingStep;
+  unitCostPyg: number;
+  unitPricePyg: number;
+}
+
+export interface SavedQuote {
+  id: string;
+  customerName?: string;
+  quoteDate: string;
+  exchangeRate?: number | null;
+  totalCostPyg: number;
+  totalPricePyg: number;
+  items: SavedQuoteItem[];
+  notes?: string;
+  createdAt: string;
+}
+
+export interface CreateSavedQuoteInput {
+  customerName?: string;
+  quoteDate: string;
+  exchangeRate?: number | null;
+  totalCostPyg: number;
+  totalPricePyg: number;
+  items: SavedQuoteItem[];
+  notes?: string;
+}
+
 export interface AuthUser {
   id: string;
   email: string;
@@ -238,4 +271,5 @@ export interface AppDataBundle {
   sales: Sale[];
   cashMovements: CashMovement[];
   creditAccounts: CreditAccount[];
+  savedQuotes: SavedQuote[];
 }
