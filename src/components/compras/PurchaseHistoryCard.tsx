@@ -1,16 +1,10 @@
 import { ChevronDown, ChevronUp, Pencil, ReceiptText } from 'lucide-react';
 import { useState } from 'react';
-import {
-  calculateProductPricing,
-  formatBrl,
-  formatGs,
-  getProductPricingCost,
-} from '../../domain/pricing';
-import type { AppSettings, PurchaseOrder } from '../../types/domain';
+import { formatBrl, formatGs } from '../../domain/pricing';
+import type { PurchaseOrder } from '../../types/domain';
 
 interface PurchaseHistoryCardProps {
   order: PurchaseOrder;
-  settings: AppSettings;
   onEdit: (order: PurchaseOrder) => void;
 }
 
@@ -20,7 +14,7 @@ function formatDatePt(iso: string): string {
   return `${d}/${m}/${y}`;
 }
 
-export function PurchaseHistoryCard({ order, settings, onEdit }: PurchaseHistoryCardProps) {
+export function PurchaseHistoryCard({ order, onEdit }: PurchaseHistoryCardProps) {
   const [expanded, setExpanded] = useState(false);
 
   return (
@@ -72,54 +66,44 @@ export function PurchaseHistoryCard({ order, settings, onEdit }: PurchaseHistory
           {order.notes && (
             <p className="text-[11px] text-stone-600 italic">Obs.: {order.notes}</p>
           )}
-          {order.items.map((item) => {
-            const costForPricing = getProductPricingCost(
-              { realUnitCostPyg: item.realUnitCostPyg, lastUnitCostPyg: item.realUnitCostPyg },
-              settings.costBasis ?? 'replacement'
-            );
-            const pricing = calculateProductPricing(costForPricing, settings);
-            return (
-              <div
-                key={item.id}
-                className="p-2.5 rounded-xl bg-white border border-stone-200/80 space-y-1.5"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-bold text-stone-900 truncate">
-                    {item.quantity}x {item.productName}
+          {order.items.map((item) => (
+            <div
+              key={item.id}
+              className="p-2.5 rounded-xl bg-white border border-stone-200/80 space-y-1.5"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-bold text-stone-900 truncate">
+                  {item.quantity}x {item.productName}
+                </span>
+                <span className="text-[10px] font-semibold text-stone-500 tabular-nums shrink-0">
+                  {formatBrl(item.unitPriceBrl)}/un. · Rateio {item.sharePercent.toFixed(1)}%
+                </span>
+              </div>
+              <div className="grid grid-cols-2 gap-1.5 text-[11px]">
+                <div className="bg-emerald-50/80 rounded-lg px-2.5 py-1 border border-emerald-200/70">
+                  <span className="block text-[10px] text-emerald-800 font-semibold">
+                    Custo Real Un.
                   </span>
-                  <span className="text-[10px] font-semibold text-stone-500 tabular-nums shrink-0">
-                    {formatBrl(item.unitPriceBrl)}/un. · Rateio {item.sharePercent.toFixed(1)}%
+                  <span className="font-extrabold text-[#4A6128] tabular-nums">
+                    {formatGs(item.realUnitCostPyg)}
                   </span>
                 </div>
-                <div className="grid grid-cols-3 gap-1.5 text-[11px]">
-                  <div className="bg-stone-50 rounded-lg px-2 py-1">
-                    <span className="block text-[10px] text-stone-500">Custo Real</span>
-                    <span className="font-bold text-stone-800 tabular-nums">
-                      {formatGs(item.realUnitCostPyg)}
-                    </span>
-                  </div>
-                  <div className="bg-emerald-50/70 rounded-lg px-2 py-1">
-                    <span className="block text-[10px] text-emerald-700">Sugerido</span>
-                    <span className="font-bold text-emerald-900 tabular-nums">
-                      {formatGs(pricing.suggestedPricePyg)}
-                    </span>
-                  </div>
-                  <div className="bg-amber-50/70 rounded-lg px-2 py-1">
-                    <span className="block text-[10px] text-amber-800">Lucro Livre</span>
-                    <span className="font-bold text-amber-900 tabular-nums">
-                      {formatGs(pricing.unitProfitPyg)}
-                    </span>
-                  </div>
+                <div className="bg-stone-50 rounded-lg px-2.5 py-1 border border-stone-200/60">
+                  <span className="block text-[10px] text-stone-500">Total do Item</span>
+                  <span className="font-bold text-stone-800 tabular-nums">
+                    {formatGs(item.realUnitCostPyg * item.quantity)} · Frete{' '}
+                    {formatBrl(item.allocatedFreightBrl)}
+                  </span>
                 </div>
               </div>
-            );
-          })}
+            </div>
+          ))}
 
           <div className="flex justify-end pt-1">
             <button
               type="button"
               onClick={() => onEdit(order)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 text-xs font-bold transition-colors"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-lilac-50 hover:bg-lilac-100 text-lilac-900 border border-lilac-200 text-xs font-bold transition-colors"
             >
               <Pencil className="w-3.5 h-3.5" />
               <span>Editar pedido</span>

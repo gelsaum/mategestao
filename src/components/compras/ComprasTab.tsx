@@ -503,23 +503,20 @@ export function ComprasTab() {
                       </button>
                     </div>
 
-                    <div className="grid grid-cols-3 gap-1.5 text-[11px]">
-                      <div className="bg-stone-50 rounded-lg px-2 py-1.5 border border-stone-100">
-                        <span className="block text-[10px] text-stone-500">Custo Real Un.</span>
-                        <span className="font-bold text-stone-900 tabular-nums">
+                    <div className="grid grid-cols-2 gap-1.5 text-[11px]">
+                      <div className="bg-emerald-50 rounded-lg px-2.5 py-1.5 border border-emerald-200/80">
+                        <span className="block text-[10px] text-emerald-800 font-semibold">
+                          Custo Real Un.
+                        </span>
+                        <span className="text-sm font-extrabold text-[#4A6128] tabular-nums">
                           {formatGs(item.realUnitCostPyg)}
                         </span>
                       </div>
-                      <div className="bg-emerald-50 rounded-lg px-2 py-1.5 border border-emerald-100">
-                        <span className="block text-[10px] text-emerald-700">Preço Sugerido</span>
-                        <span className="font-extrabold text-emerald-900 tabular-nums">
-                          {formatGs(item.suggestedPricePyg)}
-                        </span>
-                      </div>
-                      <div className="bg-amber-50 rounded-lg px-2 py-1.5 border border-amber-100">
-                        <span className="block text-[10px] text-amber-800">Lucro Livre</span>
-                        <span className="font-bold text-amber-900 tabular-nums">
-                          {formatGs(item.unitProfitPyg)}
+                      <div className="bg-stone-50 rounded-lg px-2.5 py-1.5 border border-stone-200/70">
+                        <span className="block text-[10px] text-stone-500">Total do Item</span>
+                        <span className="font-bold text-stone-900 tabular-nums">
+                          {formatGs(item.realUnitCostPyg * item.quantity)} ·{' '}
+                          {formatBrl(item.lineSubtotalBrl + item.allocatedFreightBrl)}
                         </span>
                       </div>
                     </div>
@@ -608,7 +605,6 @@ export function ComprasTab() {
               <PurchaseHistoryCard
                 key={order.id}
                 order={order}
-                settings={settings}
                 onEdit={handleStartEdit}
               />
             ))}

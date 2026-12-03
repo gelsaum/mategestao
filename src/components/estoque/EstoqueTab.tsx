@@ -1,17 +1,12 @@
 import { Package, Search, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useApp } from '../../context/AppContext';
-import {
-  calculateProductPricing,
-  formatGs,
-  getProductPricingCost,
-  matchesProductSearch,
-} from '../../domain/pricing';
+import { formatGs, matchesProductSearch } from '../../domain/pricing';
 
 type StockFilter = 'all' | 'in_stock' | 'zero';
 
 export function EstoqueTab() {
-  const { products, settings } = useApp();
+  const { products } = useApp();
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<StockFilter>('all');
 
@@ -121,12 +116,10 @@ export function EstoqueTab() {
       ) : (
         <div className="space-y-2.5">
           {filteredProducts.map((product) => {
-            const costBasis = settings.costBasis ?? 'replacement';
-            const pricingCost = getProductPricingCost(product, costBasis);
-            const pricing = calculateProductPricing(pricingCost, settings);
             const hasDifferentLastCost =
               product.lastUnitCostPyg > 0 &&
               product.lastUnitCostPyg !== product.realUnitCostPyg;
+            const totalItemStockCost = product.stockQty * product.realUnitCostPyg;
             const stockBadgeClass =
               product.stockQty <= 0
                 ? 'bg-red-50 text-red-700 border-red-200'
@@ -150,32 +143,22 @@ export function EstoqueTab() {
                   </span>
                 </div>
 
-                {/* Preço Sugerido em destaque + Custo Médio + Lucro Unitário */}
-                <div className="flex items-end justify-between gap-3 pt-1 border-t border-stone-100">
+                {/* Custo Real em destaque + Total em Estoque */}
+                <div className="flex items-end justify-between gap-3 pt-1.5 border-t border-stone-100">
                   <div>
                     <span className="block text-[10px] font-bold uppercase tracking-wider text-emerald-700">
-                      Preço Sugerido
+                      {hasDifferentLastCost ? 'Custo Médio Real' : 'Custo Real'}
                     </span>
                     <span className="text-lg font-extrabold text-[#4A6128] tabular-nums leading-tight">
-                      {formatGs(pricing.suggestedPricePyg)}
+                      {formatGs(product.realUnitCostPyg)}
                     </span>
                   </div>
 
-                  <div className="flex items-center gap-3 text-right">
-                    <div>
-                      <span className="block text-[10px] text-stone-500">
-                        {hasDifferentLastCost ? 'Custo Médio' : 'Custo Real'}
-                      </span>
-                      <span className="text-xs font-bold text-stone-800 tabular-nums">
-                        {formatGs(product.realUnitCostPyg)}
-                      </span>
-                    </div>
-                    <div>
-                      <span className="block text-[10px] text-amber-700">Lucro Un.</span>
-                      <span className="text-xs font-extrabold text-amber-800 tabular-nums">
-                        {formatGs(pricing.unitProfitPyg)}
-                      </span>
-                    </div>
+                  <div className="text-right">
+                    <span className="block text-[10px] text-stone-500">Total em Estoque</span>
+                    <span className="text-xs font-bold text-stone-800 tabular-nums">
+                      {formatGs(totalItemStockCost)}
+                    </span>
                   </div>
                 </div>
 

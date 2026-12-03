@@ -51,14 +51,16 @@ describe('Ateliê do Mate End-to-End UI Flows', () => {
     await user.click(screen.getByRole('button', { name: /Registrar Compra e Dar Entrada/i }));
     await screen.findByText(/Compra registrada/i);
 
-    // 3. Estoque: buscar novo produto e checar preço sugerido (200.000)
+    // 3. Estoque: buscar novo produto e checar custo real em destaque (sem Preço Sugerido)
     await user.click(screen.getByRole('button', { name: 'Estoque' }));
     const searchInput = await screen.findByLabelText('Buscar no estoque');
     await user.type(searchInput, 'Chaleira');
 
     const chaleiraCard = (await screen.findByText('Chaleira Inox Tereré')).closest('article')!;
     expect(within(chaleiraCard).getByText('Saldo: 2 un.')).toBeInTheDocument();
-    expect(within(chaleiraCard).getByText('Gs. 200.000')).toBeInTheDocument();
+    expect(within(chaleiraCard).getByText('Gs. 140.000')).toBeInTheDocument();
+    expect(within(chaleiraCard).getByText('Gs. 280.000')).toBeInTheDocument();
+    expect(within(chaleiraCard).queryByText(/Preço Sugerido/i)).not.toBeInTheDocument();
 
     // 4. Config: alterar para 50% Margem sobre venda e arredondamento Gs. 1.000
     await user.click(screen.getByRole('button', { name: 'Config' }));

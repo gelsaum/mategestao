@@ -31,7 +31,7 @@ const TAB_ITEMS: Array<{
   icon: typeof ShoppingBag;
 }> = [
   { id: 'compras', label: 'Compras', title: 'Compras (R$ → Gs.)', icon: ShoppingBag },
-  { id: 'estoque', label: 'Estoque', title: 'Estoque & Preços', icon: Package },
+  { id: 'estoque', label: 'Estoque', title: 'Estoque & Custos', icon: Package },
   { id: 'vendas', label: 'Vendas', title: 'Vendas & Sorteios', icon: Ticket },
   { id: 'caixa', label: 'Caixa', title: 'Caixa (R$ & Gs.)', icon: Wallet },
   { id: 'orcamento', label: 'Orçam.', title: 'Simulador de Orçamento', icon: Calculator },

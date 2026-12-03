@@ -1,5 +1,5 @@
 import { Check, Search, X } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { matchesProductSearch } from '../../domain/pricing';
 
 export interface ProductSearchOption {
@@ -31,6 +31,14 @@ export function ProductSearchSelect({
 }: ProductSearchSelectProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [query, setQuery] = useState('');
+  const blurTimerRef = useRef<number | null>(null);
+
+  function clearBlurTimer() {
+    if (blurTimerRef.current !== null) {
+      window.clearTimeout(blurTimerRef.current);
+      blurTimerRef.current = null;
+    }
+  }
 
   const selectedOption = useMemo(
     () => options.find((o) => o.id === selectedId) ?? options[0] ?? null,
@@ -45,6 +53,7 @@ export function ProductSearchSelect({
   const inputValue = isOpen ? query : (selectedOption?.name ?? '');
 
   function handleSelectOption(optionId: string) {
+    clearBlurTimer();
     onSelect(optionId);
     setIsOpen(false);
     setQuery('');
@@ -74,16 +83,20 @@ export function ProductSearchSelect({
             isOpen && selectedOption ? selectedOption.name : placeholder
           }
           onFocus={() => {
+            clearBlurTimer();
             setIsOpen(true);
             setQuery('');
           }}
           onBlur={() => {
-            window.setTimeout(() => {
+            clearBlurTimer();
+            blurTimerRef.current = window.setTimeout(() => {
+              blurTimerRef.current = null;
               setIsOpen(false);
               setQuery('');
             }, 150);
           }}
           onChange={(e) => {
+            clearBlurTimer();
             setQuery(e.target.value);
             setIsOpen(true);
           }}
