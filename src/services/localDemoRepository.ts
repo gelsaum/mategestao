@@ -7,6 +7,7 @@ import {
   getLocalTodayIso,
   normalizeProductName,
 } from '../domain/pricing';
+import { blobToDataUrl, compressImageFile, MAX_PRODUCT_IMAGES } from '../domain/productImages';
 import type {
   AppDataBundle,
   AppSettings,
@@ -21,6 +22,7 @@ import type {
   CreditAccount,
   CreditInstallment,
   Product,
+  ProductImage,
   PurchaseOrder,
   Sale,
   SavedQuote,
@@ -55,6 +57,7 @@ export function createDemoSeedData(): AppDataBundle {
       stockQty: 5,
       realUnitCostPyg: 65000,
       lastUnitCostPyg: 65000,
+      images: [],
       createdAt: now,
       updatedAt: now,
     },
@@ -65,6 +68,7 @@ export function createDemoSeedData(): AppDataBundle {
       stockQty: 6,
       realUnitCostPyg: 38000,
       lastUnitCostPyg: 38000,
+      images: [],
       createdAt: now,
       updatedAt: now,
     },
@@ -75,6 +79,7 @@ export function createDemoSeedData(): AppDataBundle {
       stockQty: 3,
       realUnitCostPyg: 145000,
       lastUnitCostPyg: 145000,
+      images: [],
       createdAt: now,
       updatedAt: now,
     },
@@ -85,6 +90,7 @@ export function createDemoSeedData(): AppDataBundle {
       stockQty: 8,
       realUnitCostPyg: 22000,
       lastUnitCostPyg: 22000,
+      images: [],
       createdAt: now,
       updatedAt: now,
     },
@@ -95,6 +101,7 @@ export function createDemoSeedData(): AppDataBundle {
       stockQty: 2,
       realUnitCostPyg: 112000,
       lastUnitCostPyg: 112000,
+      images: [],
       createdAt: now,
       updatedAt: now,
     },
@@ -296,6 +303,7 @@ export class LocalDemoRepository implements DataRepository {
           products: (parsed.products ?? []).map((p) => ({
             ...p,
             lastUnitCostPyg: p.lastUnitCostPyg > 0 ? p.lastUnitCostPyg : p.realUnitCostPyg,
+            images: Array.isArray(p.images) ? p.images : [],
           })),
           purchaseOrders: parsed.purchaseOrders ?? [],
           sales: parsed.sales ?? [],
@@ -421,6 +429,7 @@ export class LocalDemoRepository implements DataRepository {
           stockQty: calcItem.quantity,
           realUnitCostPyg: calcItem.realUnitCostPyg,
           lastUnitCostPyg: calcItem.realUnitCostPyg,
+          images: [],
           createdAt: now,
           updatedAt: now,
         };
@@ -575,6 +584,7 @@ export class LocalDemoRepository implements DataRepository {
           stockQty: 0,
           realUnitCostPyg: calcItem.realUnitCostPyg,
           lastUnitCostPyg: calcItem.realUnitCostPyg,
+          images: [],
           createdAt: now,
           updatedAt: now,
         };
@@ -1196,6 +1206,109 @@ export class LocalDemoRepository implements DataRepository {
     this.writeStore({
       ...store,
       savedQuotes: (store.savedQuotes ?? []).filter((q) => q.id !== quoteId),
+    });
+  }
+
+  async uploadProductImage(productId: string, file: File): Promise<ProductImage> {
+    const store = this.readStore();
+    const product = store.products.find((p) => p.id === productId);
+    if (!product) {
+      throw new Error('Produto não encontrado.');
+    }
+
+    const currentImages = Array.isArray(product.images) ? product.images : [];
+    if (currentImages.length >= MAX_PRODUCT_IMAGES) {
+      throw new Error(`Limite máximo de ${MAX_PRODUCT_IMAGES} fotos por produto atingido.`);
+    }
+
+    const compressed = await compressImageFile(file);
+    const dataUrl = await blobToDataUrl(compressed.blob);
+    const imageId = makeId();
+    const newImage: ProductImage = {
+      id: imageId,
+      productId,
+      storagePath: `${productId}/${imageId}.${compressed.extension}`,
+      url: dataUrl,
+      sortOrder: currentImages.length,
+      createdAt: new Date().toISOString(),
+    };
+
+    const nextProducts = store.products.map((p) =>
+      p.id === productId
+        ? {
+            ...p,
+            images: [...currentImages, newImage],
+            updatedAt: new Date().toISOString(),
+          }
+        : p
+    );
+
+    this.writeStore({
+      ...store,
+      products: nextProducts,
+    });
+
+    return newImage;
+  }
+
+  async deleteProductImage(productId: string, imageId: string): Promise<void> {
+    const store = this.readStore();
+    const product = store.products.find((p) => p.id === productId);
+    if (!product) {
+      throw new Error('Produto não encontrado.');
+    }
+
+    const remaining = (product.images ?? [])
+      .filter((img) => img.id !== imageId)
+      .map((img, idx) => ({ ...img, sortOrder: idx }));
+
+    const nextProducts = store.products.map((p) =>
+      p.id === productId
+        ? {
+            ...p,
+            images: remaining,
+            updatedAt: new Date().toISOString(),
+          }
+        : p
+    );
+
+    this.writeStore({
+      ...store,
+      products: nextProducts,
+    });
+  }
+
+  async setPrimaryProductImage(productId: string, imageId: string): Promise<void> {
+    const store = this.readStore();
+    const product = store.products.find((p) => p.id === productId);
+    if (!product) {
+      throw new Error('Produto não encontrado.');
+    }
+
+    const current = product.images ?? [];
+    const target = current.find((img) => img.id === imageId);
+    if (!target) {
+      throw new Error('Foto não encontrada.');
+    }
+
+    const reordered = [target, ...current.filter((img) => img.id !== imageId)].map((img, idx) => ({
+      ...img,
+      sortOrder: idx,
+    }));
+
+    const nextProducts = store.products.map((p) =>
+      p.id === productId
+        ? {
+            ...p,
+            images: reordered,
+            updatedAt: new Date().toISOString(),
+          }
+        : p
+    );
+
+    this.writeStore({
+      ...store,
+      products: nextProducts,
     });
   }
 }

@@ -8,6 +8,7 @@ import type {
   CreatePurchaseOrderInput,
   CreateSaleInput,
   CreateSavedQuoteInput,
+  ProductImage,
 } from '../types/domain';
 
 export interface DataRepository {
@@ -35,4 +36,7 @@ export interface DataRepository {
   deleteCreditAccount(accountId: string): Promise<void>;
   createSavedQuote(input: CreateSavedQuoteInput): Promise<void>;
   deleteSavedQuote(quoteId: string): Promise<void>;
+  uploadProductImage(productId: string, file: File): Promise<ProductImage>;
+  deleteProductImage(productId: string, imageId: string): Promise<void>;
+  setPrimaryProductImage(productId: string, imageId: string): Promise<void>;
 }

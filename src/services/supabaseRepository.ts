@@ -4,6 +4,7 @@ import {
   DEFAULT_APP_SETTINGS,
   normalizeProductName,
 } from '../domain/pricing';
+import { compressImageFile, MAX_PRODUCT_IMAGES } from '../domain/productImages';
 import type {
   AppDataBundle,
   AppSettings,
@@ -22,6 +23,7 @@ import type {
   PricingCostBasis,
   PricingMode,
   Product,
+  ProductImage,
   PurchaseOrder,
   RaffleInputMode,
   RoundingStep,
@@ -31,6 +33,15 @@ import type {
   SavedQuoteItem,
 } from '../types/domain';
 import type { DataRepository } from './repository';
+
+const PRODUCT_IMAGES_BUCKET = 'product-images';
+
+function makeUuid(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
 
 function mapUser(user: User | null): AuthUser | null {
   if (!user) {
@@ -169,6 +180,14 @@ interface RawSavedQuoteRow {
   created_at: string;
 }
 
+interface RawProductImageRow {
+  id: string;
+  product_id: string;
+  storage_path: string;
+  sort_order: number;
+  created_at: string;
+}
+
 export class SupabaseRepository implements DataRepository {
   readonly mode = 'supabase' as const;
   private readonly client: SupabaseClient;
@@ -221,38 +240,54 @@ export class SupabaseRepository implements DataRepository {
   }
 
   async loadAllData(): Promise<AppDataBundle> {
-    const [settingsRes, productsRes, ordersRes, salesRes, cashRes, creditRes, quotesRes] =
-      await Promise.all([
-        this.client.from('app_settings').select('*').eq('id', 1).maybeSingle(),
-        this.client.from('products').select('*').order('name', { ascending: true }),
-        this.client
-          .from('purchase_orders')
-          .select('*, purchase_items(*)')
-          .order('purchase_date', { ascending: false })
-          .order('created_at', { ascending: false }),
-        this.client
-          .from('sales')
-          .select('*, sale_items(*)')
-          .order('sale_date', { ascending: false })
-          .order('created_at', { ascending: false }),
-        this.client
-          .from('cash_movements')
-          .select('*')
-          .order('movement_date', { ascending: false })
-          .order('created_at', { ascending: false }),
-        this.client
-          .from('credit_accounts')
-          .select('*, credit_installments(*)')
-          .order('sale_date', { ascending: false })
-          .order('created_at', { ascending: false }),
-        this.client
-          .from('saved_quotes')
-          .select('*')
-          .order('created_at', { ascending: false }),
-      ]);
+    const [
+      settingsRes,
+      productsRes,
+      productImagesRes,
+      ordersRes,
+      salesRes,
+      cashRes,
+      creditRes,
+      quotesRes,
+    ] = await Promise.all([
+      this.client.from('app_settings').select('*').eq('id', 1).maybeSingle(),
+      this.client.from('products').select('*').order('name', { ascending: true }),
+      this.client
+        .from('product_images')
+        .select('*')
+        .order('sort_order', { ascending: true })
+        .order('created_at', { ascending: true }),
+      this.client
+        .from('purchase_orders')
+        .select('*, purchase_items(*)')
+        .order('purchase_date', { ascending: false })
+        .order('created_at', { ascending: false }),
+      this.client
+        .from('sales')
+        .select('*, sale_items(*)')
+        .order('sale_date', { ascending: false })
+        .order('created_at', { ascending: false }),
+      this.client
+        .from('cash_movements')
+        .select('*')
+        .order('movement_date', { ascending: false })
+        .order('created_at', { ascending: false }),
+      this.client
+        .from('credit_accounts')
+        .select('*, credit_installments(*)')
+        .order('sale_date', { ascending: false })
+        .order('created_at', { ascending: false }),
+      this.client.from('saved_quotes').select('*').order('created_at', { ascending: false }),
+    ]);
 
     if (settingsRes.error) throw new Error(settingsRes.error.message);
     if (productsRes.error) throw new Error(productsRes.error.message);
+    const ignoreMissingProductImagesTable =
+      productImagesRes.error?.code === '42P01' ||
+      productImagesRes.error?.message?.includes('product_images');
+    if (productImagesRes.error && !ignoreMissingProductImagesTable) {
+      throw new Error(productImagesRes.error.message);
+    }
     if (ordersRes.error) throw new Error(ordersRes.error.message);
     if (salesRes.error) throw new Error(salesRes.error.message);
     if (cashRes.error) throw new Error(cashRes.error.message);
@@ -279,6 +314,26 @@ export class SupabaseRepository implements DataRepository {
         }
       : { ...DEFAULT_APP_SETTINGS };
 
+    const imagesByProduct = new Map<string, ProductImage[]>();
+    const rawImages = (
+      productImagesRes.error ? [] : productImagesRes.data ?? []
+    ) as RawProductImageRow[];
+    for (const imgRow of rawImages) {
+      const { data: urlData } = this.client.storage
+        .from(PRODUCT_IMAGES_BUCKET)
+        .getPublicUrl(imgRow.storage_path);
+      const mappedImage: ProductImage = {
+        id: imgRow.id,
+        productId: imgRow.product_id,
+        storagePath: imgRow.storage_path,
+        url: urlData.publicUrl,
+        sortOrder: Number(imgRow.sort_order),
+        createdAt: imgRow.created_at,
+      };
+      const existing = imagesByProduct.get(imgRow.product_id) ?? [];
+      imagesByProduct.set(imgRow.product_id, [...existing, mappedImage]);
+    }
+
     const products: Product[] = ((productsRes.data ?? []) as RawProductRow[]).map((row) => {
       const avgCost = Number(row.real_unit_cost_pyg);
       const rawLast = row.last_unit_cost_pyg != null ? Number(row.last_unit_cost_pyg) : 0;
@@ -289,6 +344,7 @@ export class SupabaseRepository implements DataRepository {
         stockQty: Number(row.stock_qty),
         realUnitCostPyg: avgCost,
         lastUnitCostPyg: rawLast > 0 ? rawLast : avgCost,
+        images: imagesByProduct.get(row.id) ?? [],
         createdAt: row.created_at,
         updatedAt: row.updated_at,
       };
@@ -970,5 +1026,148 @@ export class SupabaseRepository implements DataRepository {
     if (error) {
       throw new Error(error.message);
     }
+  }
+
+  async uploadProductImage(productId: string, file: File): Promise<ProductImage> {
+    const { data: existingRows, error: listErr } = await this.client
+      .from('product_images')
+      .select('id, sort_order')
+      .eq('product_id', productId)
+      .order('sort_order', { ascending: true });
+
+    if (listErr) {
+      throw new Error(listErr.message);
+    }
+
+    const currentImages = existingRows ?? [];
+    if (currentImages.length >= MAX_PRODUCT_IMAGES) {
+      throw new Error(`Limite máximo de ${MAX_PRODUCT_IMAGES} fotos por produto atingido.`);
+    }
+
+    const compressed = await compressImageFile(file);
+    const storagePath = `${productId}/${makeUuid()}.${compressed.extension}`;
+
+    const { error: uploadErr } = await this.client.storage
+      .from(PRODUCT_IMAGES_BUCKET)
+      .upload(storagePath, compressed.blob, {
+        contentType: compressed.contentType,
+        cacheControl: '31536000',
+        upsert: false,
+      });
+
+    if (uploadErr) {
+      throw new Error(uploadErr.message);
+    }
+
+    const usedOrders = new Set(currentImages.map((row) => Number(row.sort_order)));
+    let nextOrder = 0;
+    while (usedOrders.has(nextOrder) && nextOrder < MAX_PRODUCT_IMAGES) {
+      nextOrder += 1;
+    }
+
+    const user = await this.getCurrentUser();
+    const { data: inserted, error: insertErr } = await this.client
+      .from('product_images')
+      .insert({
+        product_id: productId,
+        storage_path: storagePath,
+        sort_order: nextOrder,
+        created_by: user?.id ?? null,
+      })
+      .select('*')
+      .single();
+
+    if (insertErr || !inserted) {
+      await this.client.storage.from(PRODUCT_IMAGES_BUCKET).remove([storagePath]);
+      throw new Error(insertErr?.message ?? 'Erro ao salvar registro da foto.');
+    }
+
+    const row = inserted as RawProductImageRow;
+    const { data: urlData } = this.client.storage
+      .from(PRODUCT_IMAGES_BUCKET)
+      .getPublicUrl(row.storage_path);
+
+    return {
+      id: row.id,
+      productId: row.product_id,
+      storagePath: row.storage_path,
+      url: urlData.publicUrl,
+      sortOrder: Number(row.sort_order),
+      createdAt: row.created_at,
+    };
+  }
+
+  async deleteProductImage(productId: string, imageId: string): Promise<void> {
+    const { data: targetRow, error: fetchErr } = await this.client
+      .from('product_images')
+      .select('id, storage_path')
+      .eq('id', imageId)
+      .eq('product_id', productId)
+      .maybeSingle();
+
+    if (fetchErr) {
+      throw new Error(fetchErr.message);
+    }
+    if (!targetRow) {
+      throw new Error('Foto não encontrada.');
+    }
+
+    const { error: deleteErr } = await this.client
+      .from('product_images')
+      .delete()
+      .eq('id', imageId)
+      .eq('product_id', productId);
+
+    if (deleteErr) {
+      throw new Error(deleteErr.message);
+    }
+
+    await this.client.storage
+      .from(PRODUCT_IMAGES_BUCKET)
+      .remove([(targetRow as { storage_path: string }).storage_path]);
+
+    const { data: remainingRows } = await this.client
+      .from('product_images')
+      .select('id, sort_order')
+      .eq('product_id', productId)
+      .order('sort_order', { ascending: true })
+      .order('created_at', { ascending: true });
+
+    if (remainingRows && remainingRows.length > 0) {
+      await Promise.all(
+        remainingRows.map((row, idx) =>
+          Number(row.sort_order) !== idx
+            ? this.client.from('product_images').update({ sort_order: idx }).eq('id', row.id)
+            : Promise.resolve()
+        )
+      );
+    }
+  }
+
+  async setPrimaryProductImage(productId: string, imageId: string): Promise<void> {
+    const { data: rows, error: listErr } = await this.client
+      .from('product_images')
+      .select('id, sort_order')
+      .eq('product_id', productId)
+      .order('sort_order', { ascending: true })
+      .order('created_at', { ascending: true });
+
+    if (listErr) {
+      throw new Error(listErr.message);
+    }
+    if (!rows || !rows.some((r) => r.id === imageId)) {
+      throw new Error('Foto não encontrada para definir como capa.');
+    }
+
+    const orderedIds = [
+      imageId,
+      ...rows.filter((r) => r.id !== imageId).map((r) => r.id as string),
+    ];
+
+    await Promise.all(
+      orderedIds.map((id, idx) =>
+        this.client.from('product_images').update({ sort_order: idx }).eq('id', id)
+      )
+    );
   }
 }

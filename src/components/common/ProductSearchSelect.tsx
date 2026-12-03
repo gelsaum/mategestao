@@ -6,6 +6,7 @@ export interface ProductSearchOption {
   id: string;
   name: string;
   metaText: string;
+  thumbnailUrl?: string | null;
 }
 
 interface ProductSearchSelectProps {
@@ -165,7 +166,15 @@ export function ProductSearchSelect({
                       : 'hover:bg-lilac-50/70 text-stone-800'
                   }`}
                 >
-                  <div className="min-w-0 flex items-center gap-1.5">
+                  <div className="min-w-0 flex items-center gap-2">
+                    {opt.thumbnailUrl && (
+                      <img
+                        src={opt.thumbnailUrl}
+                        alt=""
+                        loading="lazy"
+                        className="w-7 h-7 rounded-lg object-cover border border-stone-200 shrink-0"
+                      />
+                    )}
                     {isSelected && <Check className="w-3.5 h-3.5 text-[#4A6128] shrink-0" />}
                     <span className="text-xs font-semibold truncate">{opt.name}</span>
                   </div>

@@ -1,6 +1,6 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, test } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { App } from './App';
 import { getCurrentMonthStartIso, getLocalTodayIso } from './domain/pricing';
 import { LocalDemoRepository } from './services/localDemoRepository';
@@ -11,6 +11,11 @@ describe('Ateliê do Mate End-to-End UI Flows', () => {
   beforeEach(() => {
     localStorage.clear();
     repo = new LocalDemoRepository();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
   });
 
   test('full flow across Compras, Estoque, Config, Vendas/Tapadita (R$ + Gs.) and Caixa', async () => {
@@ -326,5 +331,63 @@ describe('Ateliê do Mate End-to-End UI Flows', () => {
     await user.click(screen.getByRole('button', { name: /Enviar para Venda/i }));
     expect(await screen.findByText('5x Garrafa Térmica Inox 1L')).toBeInTheDocument();
     expect(await screen.findByText(/Sem saldo no estoque \(disp: 3 un\.\)/i)).toBeInTheDocument();
+  });
+
+  test('uploads, downloads, sets cover, deletes product photos in Estoque and shares photos in Orçamento', async () => {
+    const createObjectURL = vi.fn(() => 'blob:test-image');
+    const revokeObjectURL = vi.fn();
+    vi.stubGlobal('URL', { ...URL, createObjectURL, revokeObjectURL });
+    const clickSpy = vi
+      .spyOn(HTMLAnchorElement.prototype, 'click')
+      .mockImplementation(() => undefined);
+
+    const user = userEvent.setup();
+    render(<App repository={repo} />);
+
+    await user.click(await screen.findByRole('button', { name: /Entrar Usuário 1/i }));
+    await screen.findByText('Novo Pedido de Compra');
+
+    const nav = screen.getByRole('navigation', { name: /Navegação principal/i });
+    await user.click(within(nav).getByRole('button', { name: 'Estoque' }));
+    await screen.findByText('Bomba Inox Bojo 23cm');
+
+    // Open photo modal for Bomba Inox Bojo 23cm
+    await user.click(screen.getByRole('button', { name: 'Adicionar foto de Bomba Inox Bojo 23cm' }));
+    await screen.findByRole('dialog', { name: 'Fotos de Bomba Inox Bojo 23cm' });
+
+    const fileInput = screen.getByLabelText('Selecionar fotos do produto');
+    const photo1 = new File([new Uint8Array([1, 2, 3])], 'bomba-1.jpg', { type: 'image/jpeg' });
+    const photo2 = new File([new Uint8Array([4, 5, 6])], 'bomba-2.jpg', { type: 'image/jpeg' });
+    await user.upload(fileInput, [photo1, photo2]);
+
+    await screen.findByText('2/3 fotos salvas');
+
+    // Select second photo, set as cover, download, then delete one
+    await user.click(screen.getByRole('button', { name: 'Selecionar foto 2' }));
+    await user.click(screen.getByRole('button', { name: /Usar como capa/i }));
+    await screen.findByText(/Foto definida como capa do produto/i);
+
+    await user.click(screen.getByRole('button', { name: /Baixar foto/i }));
+    await screen.findByText(/Foto baixada!/i);
+    expect(clickSpy).toHaveBeenCalled();
+
+    await user.click(screen.getByRole('button', { name: /Excluir foto/i }));
+    await screen.findByText('1/3 fotos salvas');
+
+    await user.click(screen.getByRole('button', { name: 'Fechar fotos' }));
+    await screen.findByText('Fotos (1/3)');
+
+    // Go to Orçamento and verify Enviar Fotos (1) button works for Bomba Inox Bojo 23cm
+    await user.click(within(nav).getByRole('button', { name: /Orçam\./i }));
+    await screen.findByRole('heading', { level: 2, name: 'Simulador de Orçamento' });
+
+    const quoteCombo = screen.getByLabelText('Produto do estoque');
+    await user.click(quoteCombo);
+    await user.type(quoteCombo, 'Bomba');
+    await user.click(await screen.findByRole('option', { name: /Bomba Inox Bojo 23cm/i }));
+
+    const sendPhotosBtn = await screen.findByRole('button', { name: /Enviar Fotos \(1\)/i });
+    await user.click(sendPhotosBtn);
+    await screen.findByText(/1 foto\(s\) baixada\(s\) para enviar no WhatsApp/i);
   });
 });

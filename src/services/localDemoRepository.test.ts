@@ -270,4 +270,37 @@ describe('LocalDemoRepository', () => {
     const afterDelete = await repo.loadAllData();
     expect(afterDelete.savedQuotes).toHaveLength(0);
   });
+
+  test('uploads up to 3 product images, changes cover, enforces limit, and deletes cleanly', async () => {
+    const productId = 'prod-cuia-porongo';
+    const makeImage = (name: string) =>
+      new File([new Uint8Array([1, 2, 3, 4])], name, { type: 'image/jpeg' });
+
+    const img1 = await repo.uploadProductImage(productId, makeImage('foto1.jpg'));
+    const img2 = await repo.uploadProductImage(productId, makeImage('foto2.jpg'));
+    const img3 = await repo.uploadProductImage(productId, makeImage('foto3.jpg'));
+
+    expect(img1.sortOrder).toBe(0);
+    expect(img2.sortOrder).toBe(1);
+    expect(img3.sortOrder).toBe(2);
+    expect(img1.url.startsWith('data:image/')).toBe(true);
+
+    await expect(
+      repo.uploadProductImage(productId, makeImage('foto4.jpg'))
+    ).rejects.toThrow(/Limite máximo de 3 fotos/i);
+
+    // Promote img3 as cover
+    await repo.setPrimaryProductImage(productId, img3.id);
+    const afterPrimary = await repo.loadAllData();
+    const updatedProd = afterPrimary.products.find((p) => p.id === productId)!;
+    expect(updatedProd.images.map((i) => i.id)).toEqual([img3.id, img1.id, img2.id]);
+    expect(updatedProd.images.map((i) => i.sortOrder)).toEqual([0, 1, 2]);
+
+    // Delete middle image (img1) and verify sortOrder re-sequencing
+    await repo.deleteProductImage(productId, img1.id);
+    const afterDelete = await repo.loadAllData();
+    const afterDelProd = afterDelete.products.find((p) => p.id === productId)!;
+    expect(afterDelProd.images.map((i) => i.id)).toEqual([img3.id, img2.id]);
+    expect(afterDelProd.images.map((i) => i.sortOrder)).toEqual([0, 1]);
+  });
 });

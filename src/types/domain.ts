@@ -14,6 +14,15 @@ export interface AppSettings {
   updatedAt?: string;
 }
 
+export interface ProductImage {
+  id: string;
+  productId: string;
+  storagePath: string;
+  url: string;
+  sortOrder: number;
+  createdAt: string;
+}
+
 export interface Product {
   id: string;
   name: string;
@@ -21,6 +30,7 @@ export interface Product {
   stockQty: number;
   realUnitCostPyg: number;
   lastUnitCostPyg: number;
+  images: ProductImage[];
   createdAt: string;
   updatedAt: string;
 }

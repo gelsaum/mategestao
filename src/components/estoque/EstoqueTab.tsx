@@ -1,7 +1,10 @@
-import { Package, Search, X } from 'lucide-react';
+import { Camera, Package, Search, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { formatGs, matchesProductSearch } from '../../domain/pricing';
+import { MAX_PRODUCT_IMAGES } from '../../domain/productImages';
+import { ProductPhotoModal } from '../common/ProductPhotoModal';
+import { ProductThumb } from '../common/ProductThumb';
 
 type StockFilter = 'all' | 'in_stock' | 'zero';
 
@@ -9,6 +12,12 @@ export function EstoqueTab() {
   const { products } = useApp();
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<StockFilter>('all');
+  const [photoModalProductId, setPhotoModalProductId] = useState<string | null>(null);
+
+  const photoModalProduct = useMemo(
+    () => products.find((p) => p.id === photoModalProductId) ?? null,
+    [products, photoModalProductId]
+  );
 
   const summary = useMemo(() => {
     const totalUnits = products.reduce((sum, p) => sum + p.stockQty, 0);
@@ -132,10 +141,32 @@ export function EstoqueTab() {
                 key={product.id}
                 className="bg-white rounded-2xl border border-stone-200/90 shadow-xs p-3.5 space-y-2.5"
               >
-                <div className="flex items-start justify-between gap-2">
-                  <h3 className="text-sm font-extrabold text-stone-900 leading-snug">
-                    {product.name}
-                  </h3>
+                <div className="flex items-start justify-between gap-2.5">
+                  <div className="flex items-start gap-2.5 min-w-0">
+                    <ProductThumb
+                      product={product}
+                      size="md"
+                      showEmptyCamera
+                      onClick={() => setPhotoModalProductId(product.id)}
+                    />
+                    <div className="min-w-0 space-y-1">
+                      <h3 className="text-sm font-extrabold text-stone-900 leading-snug">
+                        {product.name}
+                      </h3>
+                      <button
+                        type="button"
+                        onClick={() => setPhotoModalProductId(product.id)}
+                        className="inline-flex items-center gap-1 text-[10.5px] font-bold text-[#4A6128] hover:underline"
+                      >
+                        <Camera className="w-3 h-3" />
+                        <span>
+                          {product.images.length > 0
+                            ? `Fotos (${product.images.length}/${MAX_PRODUCT_IMAGES})`
+                            : 'Adicionar foto'}
+                        </span>
+                      </button>
+                    </div>
+                  </div>
                   <span
                     className={`shrink-0 px-2.5 py-0.5 rounded-full text-[11px] font-bold border tabular-nums ${stockBadgeClass}`}
                   >
@@ -175,6 +206,11 @@ export function EstoqueTab() {
           })}
         </div>
       )}
+
+      <ProductPhotoModal
+        product={photoModalProduct}
+        onClose={() => setPhotoModalProductId(null)}
+      />
     </div>
   );
 }

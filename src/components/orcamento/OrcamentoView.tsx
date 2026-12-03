@@ -4,6 +4,7 @@ import {
   Copy,
   CreditCard,
   Globe,
+  Image as ImageIcon,
   Loader2,
   Plus,
   ShoppingCart,
@@ -20,9 +21,12 @@ import {
   parseDecimalInput,
   parseIntegerInput,
 } from '../../domain/pricing';
+import { shareProductImages } from '../../domain/productImages';
 import { fetchBrlToPygRate } from '../../services/exchangeRate';
 import type { PricingMode, RoundingStep, SavedQuote, SavedQuoteItem } from '../../types/domain';
+import { ProductPhotoModal } from '../common/ProductPhotoModal';
 import { ProductSearchSelect } from '../common/ProductSearchSelect';
+import { ProductThumb } from '../common/ProductThumb';
 
 const PROFIT_CHIPS = [30, 40, 50, 60, 80, 100];
 
@@ -66,6 +70,8 @@ export function OrcamentoView({ onSendToSale }: OrcamentoViewProps) {
   const [qtyRaw, setQtyRaw] = useState('1');
   const [quoteCustomerName, setQuoteCustomerName] = useState('');
   const [savingQuote, setSavingQuote] = useState(false);
+  const [sharingPhotos, setSharingPhotos] = useState(false);
+  const [photoModalProductId, setPhotoModalProductId] = useState<string | null>(null);
   const [quoteLines, setQuoteLines] = useState<QuoteLine[]>([]);
 
   const profitPercent = parseDecimalInput(profitRaw);
@@ -79,6 +85,7 @@ export function OrcamentoView({ onSendToSale }: OrcamentoViewProps) {
 
   const activeProductId = selectedProductId || products[0]?.id || '';
   const previewProduct = productMap.get(activeProductId) ?? null;
+  const photoModalProduct = productMap.get(photoModalProductId ?? '') ?? null;
 
   const quoteProductOptions = useMemo(
     () =>
@@ -88,6 +95,7 @@ export function OrcamentoView({ onSendToSale }: OrcamentoViewProps) {
           id: p.id,
           name: p.name,
           metaText: `Saldo: ${p.stockQty} · ${formatGs(repCost)}`,
+          thumbnailUrl: p.images[0]?.url ?? null,
         };
       }),
     [products]
@@ -159,6 +167,48 @@ export function OrcamentoView({ onSendToSale }: OrcamentoViewProps) {
 
     return { totalCostPyg: 0, totalPricePyg: 0, totalProfitPyg: 0 };
   }, [enrichedLines, previewProduct, previewPricing, qtyRaw]);
+
+  const quotePhotosToShare = useMemo(() => {
+    const sourceProducts =
+      enrichedLines.length > 0
+        ? enrichedLines.map((l) => l.product)
+        : previewProduct
+          ? [previewProduct]
+          : [];
+
+    const seen = new Set<string>();
+    const items: Array<{ url: string; productName: string; index: number }> = [];
+    for (const prod of sourceProducts) {
+      if (seen.has(prod.id)) continue;
+      seen.add(prod.id);
+      const cover = prod.images[0];
+      if (cover) {
+        items.push({ url: cover.url, productName: prod.name, index: 0 });
+      }
+    }
+    return items;
+  }, [enrichedLines, previewProduct]);
+
+  async function handleShareQuotePhotos() {
+    if (quotePhotosToShare.length === 0) {
+      showToast('Nenhum produto do orçamento tem foto cadastrada.', 'info');
+      return;
+    }
+
+    setSharingPhotos(true);
+    try {
+      const result = await shareProductImages(quotePhotosToShare, 'Fotos do Orçamento — Ateliê do Mate');
+      if (result === 'downloaded') {
+        showToast(`${quotePhotosToShare.length} foto(s) baixada(s) para enviar no WhatsApp!`, 'info');
+      } else {
+        showToast('Fotos prontas para compartilhar!');
+      }
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Erro ao compartilhar fotos.', 'error');
+    } finally {
+      setSharingPhotos(false);
+    }
+  }
 
   async function handleSuggestRate() {
     setFetchingRate(true);
@@ -516,9 +566,17 @@ export function OrcamentoView({ onSendToSale }: OrcamentoViewProps) {
         {previewProduct && previewPricing && (
           <div className="p-3 rounded-xl bg-emerald-50/70 border border-emerald-200/80 space-y-2">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-extrabold text-emerald-950 truncate">
-                {previewProduct.name}
-              </span>
+              <div className="flex items-center gap-2 min-w-0">
+                <ProductThumb
+                  product={previewProduct}
+                  size="sm"
+                  showEmptyCamera
+                  onClick={() => setPhotoModalProductId(previewProduct.id)}
+                />
+                <span className="text-xs font-extrabold text-emerald-950 truncate">
+                  {previewProduct.name}
+                </span>
+              </div>
               <span className="text-[10.5px] font-semibold text-emerald-800 shrink-0 tabular-nums">
                 Últ. Custo: {formatGs(previewPricing.costPyg)}
                 {previewProduct.realUnitCostPyg !== previewPricing.costPyg
@@ -608,19 +666,26 @@ export function OrcamentoView({ onSendToSale }: OrcamentoViewProps) {
                 key={line.id}
                 className="p-2.5 rounded-xl bg-stone-50 border border-stone-200/80 flex items-center justify-between gap-2"
               >
-                <div className="min-w-0">
-                  <div className="flex items-center gap-1.5 flex-wrap">
-                    <p className="text-xs font-bold text-stone-900 truncate">
-                      {line.quantity}x {line.product.name}
+                <div className="flex items-center gap-2 min-w-0">
+                  <ProductThumb
+                    product={line.product}
+                    size="xs"
+                    onClick={() => setPhotoModalProductId(line.product.id)}
+                  />
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <p className="text-xs font-bold text-stone-900 truncate">
+                        {line.quantity}x {line.product.name}
+                      </p>
+                      <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-lilac-100 text-lilac-900 border border-lilac-200 shrink-0 tabular-nums">
+                        +{line.profitPercent}% {modeLabel}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-stone-500 tabular-nums mt-0.5">
+                      Custo: {formatGs(line.unitCostPyg)} → Un.: {formatGs(line.unitSuggestedPyg)} ·
+                      Lucro: {formatGs(line.lineProfitPyg)}
                     </p>
-                    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-lilac-100 text-lilac-900 border border-lilac-200 shrink-0 tabular-nums">
-                      +{line.profitPercent}% {modeLabel}
-                    </span>
                   </div>
-                  <p className="text-[11px] text-stone-500 tabular-nums mt-0.5">
-                    Custo: {formatGs(line.unitCostPyg)} → Un.: {formatGs(line.unitSuggestedPyg)} ·
-                    Lucro: {formatGs(line.lineProfitPyg)}
-                  </p>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
                   <span className="text-xs font-extrabold text-[#4A6128] tabular-nums">
@@ -741,6 +806,22 @@ export function OrcamentoView({ onSendToSale }: OrcamentoViewProps) {
               <CreditCard className="w-3.5 h-3.5" />
               <span>Parcelar no Crédito</span>
             </button>
+
+            {quotePhotosToShare.length > 0 && (
+              <button
+                type="button"
+                disabled={sharingPhotos}
+                onClick={() => void handleShareQuotePhotos()}
+                className="col-span-2 h-10 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-colors disabled:opacity-50"
+              >
+                {sharingPhotos ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <ImageIcon className="w-3.5 h-3.5" />
+                )}
+                <span>Enviar Fotos ({quotePhotosToShare.length})</span>
+              </button>
+            )}
           </div>
         </section>
       )}
@@ -845,6 +926,11 @@ export function OrcamentoView({ onSendToSale }: OrcamentoViewProps) {
           </div>
         </section>
       )}
+
+      <ProductPhotoModal
+        product={photoModalProduct}
+        onClose={() => setPhotoModalProductId(null)}
+      />
     </div>
   );
 }

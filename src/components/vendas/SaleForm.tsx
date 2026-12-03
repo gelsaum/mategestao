@@ -24,7 +24,9 @@ import {
 } from '../../domain/pricing';
 import { fetchBrlToPygRate } from '../../services/exchangeRate';
 import type { CashCurrency, RaffleInputMode, SaleType } from '../../types/domain';
+import { ProductPhotoModal } from '../common/ProductPhotoModal';
 import { ProductSearchSelect } from '../common/ProductSearchSelect';
+import { ProductThumb } from '../common/ProductThumb';
 import type { QuotePrefillPayload } from '../orcamento/OrcamentoView';
 import { InstallmentSection } from './InstallmentSection';
 
@@ -100,6 +102,7 @@ export function SaleForm({
   const [selectedProductId, setSelectedProductId] = useState('');
   const [lineQtyRaw, setLineQtyRaw] = useState('1');
   const [lines, setLines] = useState<DraftSaleLine[]>([]);
+  const [photoModalProductId, setPhotoModalProductId] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   const exchangeRate = parseDecimalInput(exchangeRateRaw);
@@ -108,6 +111,8 @@ export function SaleForm({
     () => new Map(products.map((p) => [p.id, p])),
     [products]
   );
+
+  const photoModalProduct = productMap.get(photoModalProductId ?? '') ?? null;
 
   // Apply quote handoff from Orçamento -> Enviar para Venda / Parcelar no Crédito
   useEffect(() => {
@@ -184,6 +189,7 @@ export function SaleForm({
           id: p.id,
           name: p.name,
           metaText: `Disp: ${remaining}`,
+          thumbnailUrl: p.images[0]?.url ?? null,
         };
       }),
     [availableProducts, usedQtyByProduct]
@@ -773,6 +779,11 @@ export function SaleForm({
               key={line.id}
               className="p-2.5 rounded-xl border border-stone-200 bg-white flex items-center justify-between gap-2"
             >
+              <ProductThumb
+                product={line.product}
+                size="xs"
+                onClick={() => setPhotoModalProductId(line.product.id)}
+              />
               <div className="min-w-0 flex-1">
                 <p className="text-xs font-extrabold text-stone-900 truncate">
                   {line.quantity}x {line.product.name}
@@ -1324,6 +1335,11 @@ export function SaleForm({
         </span>
         <ArrowRight className="w-4 h-4" />
       </button>
+
+      <ProductPhotoModal
+        product={photoModalProduct}
+        onClose={() => setPhotoModalProductId(null)}
+      />
     </form>
   );
 }

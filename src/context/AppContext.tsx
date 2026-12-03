@@ -9,6 +9,7 @@ import {
 } from 'react';
 import { summarizeCreditAlerts, type CreditAlertSummary } from '../domain/credit';
 import { DEFAULT_APP_SETTINGS } from '../domain/pricing';
+import { MAX_PRODUCT_IMAGES } from '../domain/productImages';
 import { dataRepository } from '../services';
 import type { DataRepository } from '../services/repository';
 import type {
@@ -69,6 +70,9 @@ interface AppContextValue {
   removeCreditAccount: (accountId: string) => Promise<void>;
   saveQuote: (input: CreateSavedQuoteInput) => Promise<void>;
   removeSavedQuote: (quoteId: string) => Promise<void>;
+  uploadProductImages: (productId: string, files: File[]) => Promise<void>;
+  removeProductImage: (productId: string, imageId: string) => Promise<void>;
+  makePrimaryProductImage: (productId: string, imageId: string) => Promise<void>;
   showToast: (text: string, type?: ToastMessage['type']) => void;
   clearToast: () => void;
 }
@@ -317,6 +321,59 @@ export function AppProvider({ children, repository = dataRepository }: AppProvid
     [repository, refreshData, showToast]
   );
 
+  const uploadProductImages = useCallback(
+    async (productId: string, files: File[]) => {
+      if (files.length === 0) return;
+
+      const currentCount = products.find((p) => p.id === productId)?.images.length ?? 0;
+      const availableSlots = Math.max(0, MAX_PRODUCT_IMAGES - currentCount);
+
+      if (availableSlots === 0) {
+        showToast(`Esse produto já tem o máximo de ${MAX_PRODUCT_IMAGES} fotos.`, 'error');
+        return;
+      }
+
+      const filesToUpload = files.slice(0, availableSlots);
+      for (const file of filesToUpload) {
+        await repository.uploadProductImage(productId, file);
+      }
+
+      await refreshData();
+
+      if (files.length > availableSlots) {
+        showToast(
+          `${filesToUpload.length} foto(s) enviada(s). Limite máximo é de ${MAX_PRODUCT_IMAGES} fotos por produto.`,
+          'info'
+        );
+      } else {
+        showToast(
+          filesToUpload.length === 1
+            ? 'Foto adicionada ao produto!'
+            : `${filesToUpload.length} fotos adicionadas ao produto!`
+        );
+      }
+    },
+    [products, repository, refreshData, showToast]
+  );
+
+  const removeProductImage = useCallback(
+    async (productId: string, imageId: string) => {
+      await repository.deleteProductImage(productId, imageId);
+      await refreshData();
+      showToast('Foto removida do produto.', 'info');
+    },
+    [repository, refreshData, showToast]
+  );
+
+  const makePrimaryProductImage = useCallback(
+    async (productId: string, imageId: string) => {
+      await repository.setPrimaryProductImage(productId, imageId);
+      await refreshData();
+      showToast('Foto definida como capa do produto!');
+    },
+    [repository, refreshData, showToast]
+  );
+
   const creditSummary = useMemo(
     () => summarizeCreditAlerts(creditAccounts),
     [creditAccounts]
@@ -354,6 +411,9 @@ export function AppProvider({ children, repository = dataRepository }: AppProvid
       removeCreditAccount,
       saveQuote,
       removeSavedQuote,
+      uploadProductImages,
+      removeProductImage,
+      makePrimaryProductImage,
       showToast,
       clearToast,
     }),
@@ -388,6 +448,9 @@ export function AppProvider({ children, repository = dataRepository }: AppProvid
       removeCreditAccount,
       saveQuote,
       removeSavedQuote,
+      uploadProductImages,
+      removeProductImage,
+      makePrimaryProductImage,
       showToast,
       clearToast,
     ]
