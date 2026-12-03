@@ -6,6 +6,7 @@ import {
 import type { CashCurrency } from '../../types/domain';
 
 const INSTALLMENT_PRESETS = [1, 2, 3, 4, 6];
+const SURCHARGE_PRESETS = [0, 5, 10, 15, 20];
 
 function formatDatePt(iso: string): string {
   const [y, m, d] = iso.split('-');
@@ -27,6 +28,11 @@ interface InstallmentSectionProps {
   totalOverrideRaw: string;
   onTotalOverrideChange: (v: string) => void;
   suggestedTotalLabel: string;
+  surchargePercentRaw: string;
+  onSurchargePercentChange: (v: string) => void;
+  baseTotal: number;
+  surchargePercent: number;
+  surchargeAmount: number;
   downPaymentRaw: string;
   onDownPaymentChange: (v: string) => void;
   installmentsCountRaw: string;
@@ -59,6 +65,11 @@ export function InstallmentSection(props: InstallmentSectionProps) {
     totalOverrideRaw,
     onTotalOverrideChange,
     suggestedTotalLabel,
+    surchargePercentRaw,
+    onSurchargePercentChange,
+    baseTotal,
+    surchargePercent,
+    surchargeAmount,
     downPaymentRaw,
     onDownPaymentChange,
     installmentsCountRaw,
@@ -178,14 +189,14 @@ export function InstallmentSection(props: InstallmentSectionProps) {
         </div>
       )}
 
-      {/* Total negociado + Entrega */}
+      {/* Valor base + Entrega */}
       <div className="grid grid-cols-2 gap-2">
         <div>
           <label
             htmlFor="sale-credit-total"
             className="block text-[11px] font-semibold text-lilac-950 mb-1"
           >
-            Total ({currency === 'BRL' ? 'R$' : 'Gs.'})
+            Valor base ({currency === 'BRL' ? 'R$' : 'Gs.'})
           </label>
           <input
             id="sale-credit-total"
@@ -215,6 +226,64 @@ export function InstallmentSection(props: InstallmentSectionProps) {
             className="w-full h-10 px-3 rounded-xl border border-lilac-300 bg-white text-sm font-bold tabular-nums focus:outline-none focus:ring-2 focus:ring-lilac-500"
           />
         </div>
+      </div>
+
+      {/* Acréscimo % opcional por parcelar */}
+      <div className="p-2.5 rounded-xl bg-white border border-lilac-200/80 space-y-2">
+        <div className="flex items-center justify-between gap-2">
+          <label
+            htmlFor="sale-credit-surcharge"
+            className="text-[11px] font-semibold text-stone-700"
+          >
+            Acréscimo por parcelar (% opc.)
+          </label>
+          {surchargePercent > 0 && baseTotal > 0 && (
+            <span className="text-[11px] font-extrabold text-lilac-800 tabular-nums">
+              Total c/ +{surchargePercent}%: {formatMoneyByCurrency(effectiveTotal, currency)}
+            </span>
+          )}
+        </div>
+
+        <div className="grid grid-cols-6 gap-1.5">
+          {SURCHARGE_PRESETS.map((pct) => (
+            <button
+              key={pct}
+              type="button"
+              onClick={() => onSurchargePercentChange(String(pct))}
+              className={`h-8 rounded-lg text-[11px] font-bold border transition-colors ${
+                surchargePercent === pct
+                  ? 'bg-lilac-600 text-white border-lilac-600'
+                  : 'bg-stone-50 text-stone-700 border-stone-200'
+              }`}
+            >
+              {pct === 0 ? 'Sem' : `+${pct}%`}
+            </button>
+          ))}
+          <div className="relative">
+            <input
+              id="sale-credit-surcharge"
+              type="text"
+              inputMode="decimal"
+              aria-label="Acréscimo por parcelar (%)"
+              value={surchargePercentRaw}
+              onChange={(e) => onSurchargePercentChange(e.target.value)}
+              className="w-full h-8 pl-1.5 pr-4 rounded-lg border border-stone-300 bg-white text-xs font-extrabold text-center tabular-nums"
+            />
+            <span className="absolute right-1.5 top-1/2 -translate-y-1/2 text-[10px] font-bold text-stone-500 pointer-events-none">
+              %
+            </span>
+          </div>
+        </div>
+
+        {surchargePercent > 0 && baseTotal > 0 && (
+          <p className="text-[10.5px] font-semibold text-stone-500 tabular-nums">
+            Base {formatMoneyByCurrency(baseTotal, currency)} +{' '}
+            {formatMoneyByCurrency(surchargeAmount, currency)} ({surchargePercent}%) ={' '}
+            <strong className="text-lilac-900">
+              {formatMoneyByCurrency(effectiveTotal, currency)}
+            </strong>
+          </p>
+        )}
       </div>
 
       {/* Restante a parcelar + Quantas vezes */}

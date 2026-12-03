@@ -10,7 +10,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useApp } from '../../context/AppContext';
-import { addDaysIso, generateInstallmentSchedule } from '../../domain/credit';
+import { addDaysIso, formatMoneyByCurrency, generateInstallmentSchedule } from '../../domain/credit';
 import {
   calculateProductPricing,
   calculateRaffleSummary,
@@ -78,6 +78,7 @@ export function SaleForm({
   const [creditCustomerPhone, setCreditCustomerPhone] = useState('');
   const [creditCurrency, setCreditCurrency] = useState<CashCurrency>('PYG');
   const [creditTotalOverrideRaw, setCreditTotalOverrideRaw] = useState('');
+  const [creditSurchargeRaw, setCreditSurchargeRaw] = useState('0');
   const [creditDownPaymentRaw, setCreditDownPaymentRaw] = useState('0');
   const [creditCountRaw, setCreditCountRaw] = useState('2');
   const [creditFirstDueDate, setCreditFirstDueDate] = useState(() => addDaysIso(today, 30));
@@ -118,40 +119,48 @@ export function SaleForm({
         ? creditPrefill.customerName || creditPrefill.description
         : creditPrefill.description
     );
-    if (creditPrefill.paymentTerm === 'cash') {
-      setSingleCurrency('PYG');
-    } else {
-      setCreditCustomerName(creditPrefill.customerName ?? '');
-      setCreditCurrency('PYG');
-      setCreditTotalOverrideRaw(String(creditPrefill.totalAmountPyg));
-    }
-    if (creditPrefill.exchangeRate && creditPrefill.exchangeRate > 0) {
-      setExchangeRateRaw(String(creditPrefill.exchangeRate));
-    }
+    setCreditSurchargeRaw('0');
 
-    const skippedOutOfStock: string[] = [];
+    const lowStockNames: string[] = [];
     const mappedLines: DraftSaleLine[] = creditPrefill.items
       .map((item, idx) => {
         const prod = productMap.get(item.productId);
-        if (!prod || prod.stockQty <= 0) {
-          if (prod) skippedOutOfStock.push(prod.name);
-          return null;
+        if (!prod) return null;
+        if (item.quantity > prod.stockQty) {
+          lowStockNames.push(prod.name);
         }
         const pricingCost = getProductPricingCost(prod, settings.costBasis ?? 'replacement');
         const pricing = calculateProductPricing(pricingCost, settings);
         return {
           id: `prefill-${idx}-${Date.now()}`,
           productId: prod.id,
-          quantity: Math.min(item.quantity, prod.stockQty),
+          quantity: item.quantity,
           unitSoldPricePyg: item.unitPricePyg ?? pricing.suggestedPricePyg,
         };
       })
       .filter((l): l is DraftSaleLine => l !== null);
 
+    if (creditPrefill.paymentTerm === 'cash') {
+      setSingleCurrency('PYG');
+    } else {
+      setCreditCustomerName(creditPrefill.customerName ?? '');
+      setCreditCurrency('PYG');
+      setCreditTotalOverrideRaw(
+        mappedLines.length > 0 ? '' : String(creditPrefill.totalAmountPyg)
+      );
+      setCreditDeductStock(lowStockNames.length === 0);
+    }
+
+    if (creditPrefill.exchangeRate && creditPrefill.exchangeRate > 0) {
+      setExchangeRateRaw(String(creditPrefill.exchangeRate));
+    }
+
     setLines(mappedLines);
-    if (skippedOutOfStock.length > 0) {
+    if (lowStockNames.length > 0) {
       showToast(
-        `Sem saldo em estoque para: ${skippedOutOfStock.join(', ')}.`,
+        creditPrefill.paymentTerm === 'credit'
+          ? `Atenção: ${lowStockNames.join(', ')} sem saldo em estoque (baixa automática desmarcada).`
+          : `Atenção: ${lowStockNames.join(', ')} sem saldo suficiente no estoque.`,
         'info'
       );
     }
@@ -370,11 +379,22 @@ export function SaleForm({
         : 0
       : singleSummary.itemsPygTotal;
 
-  const creditEffectiveTotal = creditTotalOverrideRaw.trim()
+  const creditBaseTotal = creditTotalOverrideRaw.trim()
     ? creditCurrency === 'BRL'
       ? parseDecimalInput(creditTotalOverrideRaw)
       : parseIntegerInput(creditTotalOverrideRaw)
     : suggestedCreditTotal;
+
+  const creditSurchargePercent = Math.max(0, parseDecimalInput(creditSurchargeRaw));
+  const creditSurchargeAmount =
+    creditCurrency === 'BRL'
+      ? Number((creditBaseTotal * (creditSurchargePercent / 100)).toFixed(2))
+      : Math.round(creditBaseTotal * (creditSurchargePercent / 100));
+
+  const creditEffectiveTotal =
+    creditCurrency === 'BRL'
+      ? Number((creditBaseTotal + creditSurchargeAmount).toFixed(2))
+      : creditBaseTotal + creditSurchargeAmount;
 
   const creditDownPayment =
     creditCurrency === 'BRL'
@@ -433,11 +453,30 @@ export function SaleForm({
         return;
       }
 
+      if (enrichedLines.length > 0 && creditDeductStock) {
+        const missing = enrichedLines.find((l) => l.quantity > l.product.stockQty);
+        if (missing) {
+          showToast(
+            `Saldo insuficiente para "${missing.product.name}" (disp: ${missing.product.stockQty}). Desmarque "Dar baixa no estoque" se for encomenda ou ajuste o pedido.`,
+            'error'
+          );
+          return;
+        }
+      }
+
       const autoDescription =
         title.trim() ||
         (enrichedLines.length > 0
           ? enrichedLines.map((l) => `${l.quantity}x ${l.product.name}`).join(', ')
           : `Venda ${creditInstallmentsCount}x`);
+
+      const surchargeNote =
+        creditSurchargePercent > 0
+          ? `Acréscimo parcelamento: +${creditSurchargePercent}% (+${formatMoneyByCurrency(
+              creditSurchargeAmount,
+              creditCurrency
+            )})`
+          : undefined;
 
       setSubmitting(true);
       try {
@@ -454,6 +493,7 @@ export function SaleForm({
           firstDueDate: creditFirstDueDate,
           intervalDays: creditIntervalDays,
           alertDaysBefore: creditAlertDays,
+          notes: surchargeNote,
           items: enrichedLines.map((l) => ({
             productId: l.productId,
             quantity: l.quantity,
@@ -466,6 +506,7 @@ export function SaleForm({
         setCreditCustomerName('');
         setCreditCustomerPhone('');
         setCreditTotalOverrideRaw('');
+        setCreditSurchargeRaw('0');
         setCreditDownPaymentRaw('0');
         onComplete();
       } catch (err) {
@@ -478,6 +519,15 @@ export function SaleForm({
 
     if (enrichedLines.length === 0) {
       showToast('Adicione pelo menos um item do estoque.', 'error');
+      return;
+    }
+
+    const outOfStockLine = enrichedLines.find((l) => l.quantity > l.product.stockQty);
+    if (outOfStockLine) {
+      showToast(
+        `Saldo insuficiente para "${outOfStockLine.product.name}" (disp: ${outOfStockLine.product.stockQty}). Registre a compra primeiro ou remova o item.`,
+        'error'
+      );
       return;
     }
 
@@ -731,6 +781,11 @@ export function SaleForm({
                   Custo: {formatGs(line.unitCostPyg)} · Sugerido:{' '}
                   {formatGs(line.unitReferencePricePyg)}
                 </p>
+                {line.quantity > line.product.stockQty && (
+                  <p className="text-[10.5px] font-bold text-red-700 mt-0.5">
+                    Sem saldo no estoque (disp: {line.product.stockQty} un.)
+                  </p>
+                )}
               </div>
 
               {saleType === 'single' && (
@@ -782,6 +837,11 @@ export function SaleForm({
           suggestedTotalLabel={
             suggestedCreditTotal > 0 ? String(suggestedCreditTotal) : '0'
           }
+          surchargePercentRaw={creditSurchargeRaw}
+          onSurchargePercentChange={setCreditSurchargeRaw}
+          baseTotal={creditBaseTotal}
+          surchargePercent={creditSurchargePercent}
+          surchargeAmount={creditSurchargeAmount}
           downPaymentRaw={creditDownPaymentRaw}
           onDownPaymentChange={setCreditDownPaymentRaw}
           installmentsCountRaw={creditCountRaw}

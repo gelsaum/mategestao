@@ -87,7 +87,7 @@ export function OrcamentoView({ onSendToSale }: OrcamentoViewProps) {
         return {
           id: p.id,
           name: p.name,
-          metaText: `Reposição ${formatGs(repCost)}`,
+          metaText: `Saldo: ${p.stockQty} · ${formatGs(repCost)}`,
         };
       }),
     [products]

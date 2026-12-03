@@ -237,8 +237,11 @@ describe('Ateliê do Mate End-to-End UI Flows', () => {
     const creditCustomerInput = screen.getByLabelText('Nome do cliente');
     await user.clear(creditCustomerInput);
     await user.type(creditCustomerInput, 'Ana Cliente');
-    await user.type(screen.getByLabelText(/Entrega \/ Entrada/i), '5000');
+    await user.click(screen.getByRole('button', { name: '+10%' }));
+    expect((await screen.findAllByText('Gs. 203.500')).length).toBeGreaterThanOrEqual(1);
+    await user.type(screen.getByLabelText(/Entrega \/ Entrada/i), '3500');
     await user.click(screen.getByRole('button', { name: '2x' }));
+    expect((await screen.findAllByText('Gs. 100.000')).length).toBeGreaterThanOrEqual(1);
     await user.clear(screen.getByLabelText('1º Vencimento'));
     await user.type(screen.getByLabelText('1º Vencimento'), getLocalTodayIso());
 
@@ -295,5 +298,31 @@ describe('Ateliê do Mate End-to-End UI Flows', () => {
     const nav = screen.getByRole('navigation', { name: /Navegação principal/i });
     await user.click(within(nav).getByRole('button', { name: 'Estoque' }));
     expect(await screen.findByText('Erva Mate Editada')).toBeInTheDocument();
+  });
+
+  test('keeps low-stock quoted items visible with warning when sent from Orçamento to Venda', async () => {
+    const user = userEvent.setup();
+    render(<App repository={repo} />);
+
+    await user.click(await screen.findByRole('button', { name: /Entrar Usuário 1/i }));
+    await screen.findByText('Novo Pedido de Compra');
+
+    const nav = screen.getByRole('navigation', { name: /Navegação principal/i });
+    await user.click(within(nav).getByRole('button', { name: /Orçam\./i }));
+    await screen.findByRole('heading', { level: 2, name: 'Simulador de Orçamento' });
+
+    // Garrafa Térmica Inox 1L has stock 3 in seed data; request 5 units
+    const quoteCombo = screen.getByLabelText('Produto do estoque');
+    await user.click(quoteCombo);
+    await user.type(quoteCombo, 'Garrafa');
+    await user.click(await screen.findByRole('option', { name: /Garrafa Térmica Inox 1L/i }));
+
+    const qtyInput = screen.getByLabelText('Quantidade no orçamento');
+    await user.clear(qtyInput);
+    await user.type(qtyInput, '5');
+
+    await user.click(screen.getByRole('button', { name: /Enviar para Venda/i }));
+    expect(await screen.findByText('5x Garrafa Térmica Inox 1L')).toBeInTheDocument();
+    expect(await screen.findByText(/Sem saldo no estoque \(disp: 3 un\.\)/i)).toBeInTheDocument();
   });
 });
