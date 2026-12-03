@@ -241,7 +241,7 @@ export function OrcamentoView({ onSendToCredit }: OrcamentoViewProps) {
       {/* Simulador de Produto + % de Lucro */}
       <section className="bg-white rounded-2xl border border-stone-200/90 shadow-xs p-4 space-y-3.5">
         <div className="flex items-center gap-2">
-          <div className="w-8 h-8 rounded-xl bg-emerald-50 text-[#155E42] flex items-center justify-center">
+          <div className="w-8 h-8 rounded-xl bg-emerald-50 text-[#4A6128] flex items-center justify-center">
             <Calculator className="w-4 h-4" />
           </div>
           <div>
@@ -268,7 +268,7 @@ export function OrcamentoView({ onSendToCredit }: OrcamentoViewProps) {
                 id="quote-product-select"
                 value={activeProductId}
                 onChange={(e) => setSelectedProductId(e.target.value)}
-                className="col-span-8 h-10 px-2.5 rounded-xl border border-stone-300 bg-stone-50/70 text-xs font-semibold text-stone-900 focus:outline-none focus:ring-2 focus:ring-[#155E42] focus:bg-white"
+                className="col-span-8 h-10 px-2.5 rounded-xl border border-stone-300 bg-stone-50/70 text-xs font-semibold text-stone-900 focus:outline-none focus:ring-2 focus:ring-[#4A6128] focus:bg-white"
               >
                 {products.map((p) => {
                   const repCost = p.lastUnitCostPyg > 0 ? p.lastUnitCostPyg : p.realUnitCostPyg;
@@ -286,7 +286,7 @@ export function OrcamentoView({ onSendToCredit }: OrcamentoViewProps) {
                 aria-label="Quantidade no orçamento"
                 value={qtyRaw}
                 onChange={(e) => setQtyRaw(e.target.value)}
-                className="col-span-2 h-10 px-2 rounded-xl border border-stone-300 bg-white text-xs text-center font-bold tabular-nums focus:outline-none focus:ring-2 focus:ring-[#155E42]"
+                className="col-span-2 h-10 px-2 rounded-xl border border-stone-300 bg-white text-xs text-center font-bold tabular-nums focus:outline-none focus:ring-2 focus:ring-[#4A6128]"
               />
 
               <button
@@ -312,7 +312,7 @@ export function OrcamentoView({ onSendToCredit }: OrcamentoViewProps) {
                 type="button"
                 onClick={() => setPricingMode('markup')}
                 className={`px-2 py-0.5 rounded-md text-[10.5px] font-bold ${
-                  pricingMode === 'markup' ? 'bg-white text-[#155E42] shadow-2xs' : 'text-stone-600'
+                  pricingMode === 'markup' ? 'bg-white text-[#4A6128] shadow-2xs' : 'text-stone-600'
                 }`}
               >
                 Markup
@@ -321,7 +321,7 @@ export function OrcamentoView({ onSendToCredit }: OrcamentoViewProps) {
                 type="button"
                 onClick={() => setPricingMode('margin')}
                 className={`px-2 py-0.5 rounded-md text-[10.5px] font-bold ${
-                  pricingMode === 'margin' ? 'bg-white text-[#155E42] shadow-2xs' : 'text-stone-600'
+                  pricingMode === 'margin' ? 'bg-white text-[#4A6128] shadow-2xs' : 'text-stone-600'
                 }`}
               >
                 Margem
@@ -337,7 +337,7 @@ export function OrcamentoView({ onSendToCredit }: OrcamentoViewProps) {
                 inputMode="decimal"
                 value={profitRaw}
                 onChange={(e) => setProfitRaw(e.target.value)}
-                className="w-full h-10 pl-3 pr-7 rounded-xl border border-stone-300 bg-stone-50/70 text-sm font-extrabold text-stone-900 tabular-nums focus:outline-none focus:ring-2 focus:ring-[#155E42] focus:bg-white"
+                className="w-full h-10 pl-3 pr-7 rounded-xl border border-stone-300 bg-stone-50/70 text-sm font-extrabold text-stone-900 tabular-nums focus:outline-none focus:ring-2 focus:ring-[#4A6128] focus:bg-white"
               />
               <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs font-bold text-stone-500">
                 %
@@ -348,7 +348,7 @@ export function OrcamentoView({ onSendToCredit }: OrcamentoViewProps) {
               aria-label="Arredondamento do orçamento"
               value={roundingStep}
               onChange={(e) => setRoundingStep(Number(e.target.value) as RoundingStep)}
-              className="col-span-7 h-10 px-2.5 rounded-xl border border-stone-300 bg-stone-50/70 text-xs font-semibold text-stone-800 focus:outline-none focus:ring-2 focus:ring-[#155E42]"
+              className="col-span-7 h-10 px-2.5 rounded-xl border border-stone-300 bg-stone-50/70 text-xs font-semibold text-stone-800 focus:outline-none focus:ring-2 focus:ring-[#4A6128]"
             >
               <option value={5000}>Arredondar Gs. 5.000</option>
               <option value={1000}>Arredondar Gs. 1.000</option>
@@ -364,7 +364,7 @@ export function OrcamentoView({ onSendToCredit }: OrcamentoViewProps) {
                 onClick={() => setProfitRaw(String(pct))}
                 className={`h-8 rounded-lg text-[11px] font-bold border tabular-nums transition-colors ${
                   profitPercent === pct
-                    ? 'bg-[#155E42] text-white border-[#155E42]'
+                    ? 'bg-[#4A6128] text-white border-[#4A6128]'
                     : 'bg-stone-50 text-stone-700 border-stone-200 hover:bg-stone-100'
                 }`}
               >
@@ -390,7 +390,7 @@ export function OrcamentoView({ onSendToCredit }: OrcamentoViewProps) {
               type="button"
               onClick={() => void handleSuggestRate()}
               disabled={fetchingRate}
-              className="inline-flex items-center gap-1 text-[11px] font-bold text-[#155E42] hover:underline"
+              className="inline-flex items-center gap-1 text-[11px] font-bold text-[#4A6128] hover:underline"
             >
               {fetchingRate ? (
                 <Loader2 className="w-3 h-3 animate-spin" />
@@ -406,7 +406,7 @@ export function OrcamentoView({ onSendToCredit }: OrcamentoViewProps) {
             inputMode="decimal"
             value={exchangeRateRaw}
             onChange={(e) => setExchangeRateRaw(e.target.value)}
-            className="w-full h-9 px-3 rounded-xl border border-stone-300 bg-stone-50/70 text-xs font-bold tabular-nums focus:outline-none focus:ring-2 focus:ring-[#155E42] focus:bg-white"
+            className="w-full h-9 px-3 rounded-xl border border-stone-300 bg-stone-50/70 text-xs font-bold tabular-nums focus:outline-none focus:ring-2 focus:ring-[#4A6128] focus:bg-white"
           />
         </div>
 
@@ -428,7 +428,7 @@ export function OrcamentoView({ onSendToCredit }: OrcamentoViewProps) {
             <div className="grid grid-cols-3 gap-2">
               <div className="bg-white rounded-lg p-2 border border-emerald-200/70">
                 <span className="block text-[10px] text-emerald-700 font-semibold">Sugerido (Gs.)</span>
-                <span className="text-sm font-extrabold text-[#155E42] tabular-nums">
+                <span className="text-sm font-extrabold text-[#4A6128] tabular-nums">
                   {formatGs(previewPricing.suggestedPricePyg)}
                 </span>
               </div>
@@ -481,7 +481,7 @@ export function OrcamentoView({ onSendToCredit }: OrcamentoViewProps) {
                 </p>
               </div>
               <div className="flex items-center gap-2 shrink-0">
-                <span className="text-xs font-extrabold text-[#155E42] tabular-nums">
+                <span className="text-xs font-extrabold text-[#4A6128] tabular-nums">
                   {formatGs(line.lineTotalPyg)}
                 </span>
                 <button
@@ -547,7 +547,7 @@ export function OrcamentoView({ onSendToCredit }: OrcamentoViewProps) {
             <button
               type="button"
               onClick={handleSendToCredit}
-              className="h-10 rounded-xl bg-[#155E42] hover:bg-[#0F4C35] text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-colors"
+              className="h-10 rounded-xl bg-lilac-600 hover:bg-lilac-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-colors"
             >
               <CreditCard className="w-3.5 h-3.5" />
               <span>Parcelar no Crédito</span>

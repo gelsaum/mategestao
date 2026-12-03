@@ -23,11 +23,11 @@ function AppContent() {
 
   if (authLoading) {
     return (
-      <div className="min-h-dvh w-full bg-stone-200 flex justify-center">
-        <div className="w-full max-w-[440px] min-h-dvh bg-[#F8F7F4] flex items-center justify-center">
+      <div className="min-h-dvh w-full bg-[#EFE8DC] flex justify-center">
+        <div className="w-full max-w-[440px] min-h-dvh bg-[#FAF5EC] flex items-center justify-center">
           <div className="flex flex-col items-center gap-2 text-stone-600">
-            <Loader2 className="w-7 h-7 animate-spin text-[#155E42]" />
-            <span className="text-xs font-semibold">Carregando MateGestão...</span>
+            <Loader2 className="w-7 h-7 animate-spin text-[#4A6128]" />
+            <span className="text-xs font-semibold">Carregando Ateliê do Mate...</span>
           </div>
         </div>
       </div>

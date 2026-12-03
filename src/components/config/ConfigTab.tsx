@@ -86,7 +86,7 @@ export function ConfigTab() {
         className="bg-white rounded-2xl border border-stone-200/90 shadow-xs p-4 space-y-4"
       >
         <div className="flex items-center gap-2">
-          <div className="w-8 h-8 rounded-xl bg-emerald-50 text-[#155E42] flex items-center justify-center">
+          <div className="w-8 h-8 rounded-xl bg-emerald-50 text-[#4A6128] flex items-center justify-center">
             <SlidersHorizontal className="w-4 h-4" />
           </div>
           <div>
@@ -112,7 +112,7 @@ export function ConfigTab() {
               inputMode="decimal"
               value={profitPercentRaw}
               onChange={(e) => setProfitPercentRaw(e.target.value)}
-              className="w-full h-11 pl-3.5 pr-9 rounded-xl border border-stone-300 bg-stone-50/70 text-base font-extrabold text-stone-900 tabular-nums focus:outline-none focus:ring-2 focus:ring-[#155E42] focus:bg-white"
+              className="w-full h-11 pl-3.5 pr-9 rounded-xl border border-stone-300 bg-stone-50/70 text-base font-extrabold text-stone-900 tabular-nums focus:outline-none focus:ring-2 focus:ring-[#4A6128] focus:bg-white"
             />
             <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-sm font-bold text-stone-500">
               %
@@ -127,7 +127,7 @@ export function ConfigTab() {
                 onClick={() => setProfitPercentRaw(String(preset))}
                 className={`flex-1 h-8 rounded-lg text-xs font-bold border transition-colors tabular-nums ${
                   profitPercent === preset
-                    ? 'bg-[#155E42] text-white border-[#155E42]'
+                    ? 'bg-[#4A6128] text-white border-[#4A6128]'
                     : 'bg-stone-50 text-stone-700 border-stone-200 hover:bg-stone-100'
                 }`}
               >
@@ -152,13 +152,13 @@ export function ConfigTab() {
               onClick={() => setPricingMode('markup')}
               className={`p-3 rounded-xl border text-left transition-all ${
                 pricingMode === 'markup'
-                  ? 'border-[#155E42] bg-emerald-50/60 ring-1 ring-[#155E42]'
+                  ? 'border-[#4A6128] bg-emerald-50/60 ring-1 ring-[#4A6128]'
                   : 'border-stone-200 bg-white hover:bg-stone-50'
               }`}
             >
               <div className="flex items-center justify-between">
                 <span className="text-xs font-extrabold text-stone-900">Markup sobre custo</span>
-                {pricingMode === 'markup' && <Check className="w-4 h-4 text-[#155E42]" />}
+                {pricingMode === 'markup' && <Check className="w-4 h-4 text-[#4A6128]" />}
               </div>
               <p className="text-[11px] text-stone-600 mt-0.5">
                 Multiplica o custo: <code>Custo × (1 + %)</code>
@@ -170,13 +170,13 @@ export function ConfigTab() {
               onClick={() => setPricingMode('margin')}
               className={`p-3 rounded-xl border text-left transition-all ${
                 pricingMode === 'margin'
-                  ? 'border-[#155E42] bg-emerald-50/60 ring-1 ring-[#155E42]'
+                  ? 'border-[#4A6128] bg-emerald-50/60 ring-1 ring-[#4A6128]'
                   : 'border-stone-200 bg-white hover:bg-stone-50'
               }`}
             >
               <div className="flex items-center justify-between">
                 <span className="text-xs font-extrabold text-stone-900">Margem sobre venda</span>
-                {pricingMode === 'margin' && <Check className="w-4 h-4 text-[#155E42]" />}
+                {pricingMode === 'margin' && <Check className="w-4 h-4 text-[#4A6128]" />}
               </div>
               <p className="text-[11px] text-stone-600 mt-0.5">
                 Garante % do preço final: <code>Custo ÷ (1 - %)</code>
@@ -198,7 +198,7 @@ export function ConfigTab() {
                 onClick={() => setRoundingStep(option.value)}
                 className={`w-full p-3 rounded-xl border text-left transition-all flex items-center justify-between gap-2 ${
                   roundingStep === option.value
-                    ? 'border-[#155E42] bg-emerald-50/60 ring-1 ring-[#155E42]'
+                    ? 'border-[#4A6128] bg-emerald-50/60 ring-1 ring-[#4A6128]'
                     : 'border-stone-200 bg-white hover:bg-stone-50'
                 }`}
               >
@@ -209,7 +209,7 @@ export function ConfigTab() {
                   <span className="block text-[11px] text-stone-500">{option.hint}</span>
                 </div>
                 {roundingStep === option.value && (
-                  <Check className="w-4 h-4 text-[#155E42] shrink-0" />
+                  <Check className="w-4 h-4 text-[#4A6128] shrink-0" />
                 )}
               </button>
             ))}
@@ -227,7 +227,7 @@ export function ConfigTab() {
               onClick={() => setCostBasis('replacement')}
               className={`p-3 rounded-xl border text-left transition-all ${
                 costBasis === 'replacement'
-                  ? 'border-[#155E42] bg-emerald-50/60 ring-1 ring-[#155E42]'
+                  ? 'border-[#4A6128] bg-emerald-50/60 ring-1 ring-[#4A6128]'
                   : 'border-stone-200 bg-white hover:bg-stone-50'
               }`}
             >
@@ -235,7 +235,7 @@ export function ConfigTab() {
                 <span className="text-xs font-extrabold text-stone-900">
                   Último Custo (Reposição)
                 </span>
-                {costBasis === 'replacement' && <Check className="w-4 h-4 text-[#155E42]" />}
+                {costBasis === 'replacement' && <Check className="w-4 h-4 text-[#4A6128]" />}
               </div>
               <p className="text-[11px] text-stone-600 mt-0.5">
                 Usa o valor pago na última compra para proteger contra alta de preço/câmbio.
@@ -247,7 +247,7 @@ export function ConfigTab() {
               onClick={() => setCostBasis('average')}
               className={`p-3 rounded-xl border text-left transition-all ${
                 costBasis === 'average'
-                  ? 'border-[#155E42] bg-emerald-50/60 ring-1 ring-[#155E42]'
+                  ? 'border-[#4A6128] bg-emerald-50/60 ring-1 ring-[#4A6128]'
                   : 'border-stone-200 bg-white hover:bg-stone-50'
               }`}
             >
@@ -255,7 +255,7 @@ export function ConfigTab() {
                 <span className="text-xs font-extrabold text-stone-900">
                   Custo Médio Ponderado
                 </span>
-                {costBasis === 'average' && <Check className="w-4 h-4 text-[#155E42]" />}
+                {costBasis === 'average' && <Check className="w-4 h-4 text-[#4A6128]" />}
               </div>
               <p className="text-[11px] text-stone-600 mt-0.5">
                 Usa a média ponderada do que está em estoque.
@@ -270,7 +270,7 @@ export function ConfigTab() {
         <button
           type="submit"
           disabled={saving || isInvalidMargin}
-          className="w-full h-12 rounded-xl bg-[#155E42] hover:bg-[#0F4C35] active:scale-[0.99] text-white font-bold text-sm transition-all disabled:opacity-45 shadow-sm"
+          className="w-full h-12 rounded-xl bg-[#4A6128] hover:bg-[#3B4E20] active:scale-[0.99] text-white font-bold text-sm transition-all disabled:opacity-45 shadow-sm"
         >
           {saving ? 'Aplicando...' : 'Salvar e Recalcular Preços'}
         </button>
@@ -298,7 +298,7 @@ export function ConfigTab() {
             inputMode="numeric"
             value={sampleCostRaw}
             onChange={(e) => setSampleCostRaw(e.target.value)}
-            className="w-full h-10 px-3 rounded-xl border border-stone-300 bg-stone-50/70 text-sm font-bold tabular-nums focus:outline-none focus:ring-2 focus:ring-[#155E42] focus:bg-white"
+            className="w-full h-10 px-3 rounded-xl border border-stone-300 bg-stone-50/70 text-sm font-bold tabular-nums focus:outline-none focus:ring-2 focus:ring-[#4A6128] focus:bg-white"
           />
         </div>
 
@@ -312,7 +312,7 @@ export function ConfigTab() {
             </div>
             <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200/70">
               <span className="block text-[10px] text-emerald-700">Preço Sugerido</span>
-              <span className="text-xs font-extrabold text-[#155E42] tabular-nums">
+              <span className="text-xs font-extrabold text-[#4A6128] tabular-nums">
                 {formatGs(simulator.suggestedPricePyg)}
               </span>
             </div>

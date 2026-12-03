@@ -530,7 +530,7 @@ export function SaleForm({
           onClick={() => setSaleType('single')}
           className={`h-9 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-all ${
             saleType === 'single'
-              ? 'bg-white text-[#155E42] shadow-xs'
+              ? 'bg-white text-[#4A6128] shadow-xs'
               : 'text-stone-600 hover:text-stone-900'
           }`}
         >
@@ -560,7 +560,7 @@ export function SaleForm({
             onClick={() => setPaymentTerm('cash')}
             className={`h-8 rounded-lg text-[11px] font-bold transition-all ${
               paymentTerm === 'cash'
-                ? 'bg-[#155E42] text-white shadow-xs'
+                ? 'bg-[#4A6128] text-white shadow-xs'
                 : 'text-stone-600 hover:text-stone-900'
             }`}
           >
@@ -571,7 +571,7 @@ export function SaleForm({
             onClick={() => setPaymentTerm('credit')}
             className={`h-8 rounded-lg text-[11px] font-bold transition-all ${
               paymentTerm === 'credit'
-                ? 'bg-amber-700 text-white shadow-xs'
+                ? 'bg-lilac-600 text-white shadow-xs'
                 : 'text-stone-600 hover:text-stone-900'
             }`}
           >
@@ -592,7 +592,7 @@ export function SaleForm({
             required
             value={saleDate}
             onChange={(e) => setSaleDate(e.target.value)}
-            className="w-full h-10 px-2.5 rounded-xl border border-stone-300 bg-stone-50/70 text-xs text-stone-900 focus:outline-none focus:ring-2 focus:ring-[#155E42] focus:bg-white"
+            className="w-full h-10 px-2.5 rounded-xl border border-stone-300 bg-stone-50/70 text-xs text-stone-900 focus:outline-none focus:ring-2 focus:ring-[#4A6128] focus:bg-white"
           />
         </div>
         <div className="col-span-3">
@@ -615,7 +615,7 @@ export function SaleForm({
                   ? 'Ex: Kit Chimarrão 2x'
                   : 'Ex: Cliente balcão'
             }
-            className="w-full h-10 px-3 rounded-xl border border-stone-300 bg-stone-50/70 text-xs text-stone-900 focus:outline-none focus:ring-2 focus:ring-[#155E42] focus:bg-white"
+            className="w-full h-10 px-3 rounded-xl border border-stone-300 bg-stone-50/70 text-xs text-stone-900 focus:outline-none focus:ring-2 focus:ring-[#4A6128] focus:bg-white"
           />
         </div>
       </div>
@@ -636,7 +636,7 @@ export function SaleForm({
               id="sale-product-select"
               value={selectedProductId || availableProducts[0]?.id || ''}
               onChange={(e) => setSelectedProductId(e.target.value)}
-              className="col-span-8 h-10 px-2.5 rounded-xl border border-stone-300 bg-white text-xs font-semibold text-stone-900 focus:outline-none focus:ring-2 focus:ring-[#155E42]"
+              className="col-span-8 h-10 px-2.5 rounded-xl border border-stone-300 bg-white text-xs font-semibold text-stone-900 focus:outline-none focus:ring-2 focus:ring-[#4A6128]"
             >
               {availableProducts.map((p) => {
                 const used = usedQtyByProduct.get(p.id) ?? 0;
@@ -655,7 +655,7 @@ export function SaleForm({
               aria-label="Quantidade"
               value={lineQtyRaw}
               onChange={(e) => setLineQtyRaw(e.target.value)}
-              className="col-span-2 h-10 px-2 rounded-xl border border-stone-300 bg-white text-xs text-center font-bold tabular-nums focus:outline-none focus:ring-2 focus:ring-[#155E42]"
+              className="col-span-2 h-10 px-2 rounded-xl border border-stone-300 bg-white text-xs text-center font-bold tabular-nums focus:outline-none focus:ring-2 focus:ring-[#4A6128]"
             />
 
             <button
@@ -698,7 +698,7 @@ export function SaleForm({
                     inputMode="numeric"
                     value={String(line.unitSoldPricePyg)}
                     onChange={(e) => handleUpdateLinePrice(line.id, e.target.value)}
-                    className="w-full h-8 px-2 rounded-lg border border-stone-300 text-xs font-bold text-right tabular-nums focus:outline-none focus:ring-2 focus:ring-[#155E42]"
+                    className="w-full h-8 px-2 rounded-lg border border-stone-300 text-xs font-bold text-right tabular-nums focus:outline-none focus:ring-2 focus:ring-[#4A6128]"
                   />
                 </div>
               )}
@@ -776,7 +776,7 @@ export function SaleForm({
                 onClick={() => setSingleCurrency(opt.id)}
                 className={`h-8 rounded-lg text-[11px] font-bold transition-all ${
                   singleCurrency === opt.id
-                    ? 'bg-white text-[#155E42] shadow-xs'
+                    ? 'bg-white text-[#4A6128] shadow-xs'
                     : 'text-emerald-900/75'
                 }`}
               >
@@ -799,7 +799,7 @@ export function SaleForm({
                     type="button"
                     onClick={() => void handleSuggestRate()}
                     disabled={fetchingRate}
-                    className="inline-flex items-center gap-1 text-[11px] font-bold text-[#155E42] hover:underline disabled:opacity-60"
+                    className="inline-flex items-center gap-1 text-[11px] font-bold text-[#4A6128] hover:underline disabled:opacity-60"
                   >
                     {fetchingRate ? (
                       <Loader2 className="w-3 h-3 animate-spin" />
@@ -815,7 +815,7 @@ export function SaleForm({
                   inputMode="decimal"
                   value={exchangeRateRaw}
                   onChange={(e) => setExchangeRateRaw(e.target.value)}
-                  className="w-full h-9 px-3 rounded-xl border border-emerald-300 bg-white text-xs font-bold tabular-nums focus:outline-none focus:ring-2 focus:ring-[#155E42]"
+                  className="w-full h-9 px-3 rounded-xl border border-emerald-300 bg-white text-xs font-bold tabular-nums focus:outline-none focus:ring-2 focus:ring-[#4A6128]"
                 />
               </div>
 
@@ -841,7 +841,7 @@ export function SaleForm({
                         ? (singleSummary.itemsPygTotal / exchangeRate).toFixed(2)
                         : '0.00'
                     }
-                    className="w-full h-10 px-3 rounded-xl border border-emerald-300 bg-white text-sm font-bold tabular-nums focus:outline-none focus:ring-2 focus:ring-[#155E42]"
+                    className="w-full h-10 px-3 rounded-xl border border-emerald-300 bg-white text-sm font-bold tabular-nums focus:outline-none focus:ring-2 focus:ring-[#4A6128]"
                   />
                 </div>
               ) : (
@@ -860,7 +860,7 @@ export function SaleForm({
                       value={singleMixedPygRaw}
                       onChange={(e) => setSingleMixedPygRaw(e.target.value)}
                       placeholder="0"
-                      className="w-full h-10 px-3 rounded-xl border border-emerald-300 bg-white text-sm font-bold tabular-nums focus:outline-none focus:ring-2 focus:ring-[#155E42]"
+                      className="w-full h-10 px-3 rounded-xl border border-emerald-300 bg-white text-sm font-bold tabular-nums focus:outline-none focus:ring-2 focus:ring-[#4A6128]"
                     />
                   </div>
                   <div>
@@ -877,7 +877,7 @@ export function SaleForm({
                       value={singleMixedBrlRaw}
                       onChange={(e) => setSingleMixedBrlRaw(e.target.value)}
                       placeholder="0,00"
-                      className="w-full h-10 px-3 rounded-xl border border-emerald-300 bg-white text-sm font-bold tabular-nums focus:outline-none focus:ring-2 focus:ring-[#155E42]"
+                      className="w-full h-10 px-3 rounded-xl border border-emerald-300 bg-white text-sm font-bold tabular-nums focus:outline-none focus:ring-2 focus:ring-[#4A6128]"
                     />
                   </div>
                 </div>
@@ -912,7 +912,7 @@ export function SaleForm({
               <span className="block text-[10px] font-semibold text-emerald-700">
                 Ref. Vendido Avulso
               </span>
-              <span className="text-xs font-extrabold text-[#155E42] tabular-nums">
+              <span className="text-xs font-extrabold text-[#4A6128] tabular-nums">
                 {formatGs(raffleSummary.referenceRetailPyg)}
               </span>
             </div>
@@ -950,7 +950,7 @@ export function SaleForm({
                   <span className="text-[11px] font-extrabold text-stone-800">
                     Números em Guarani (Gs.)
                   </span>
-                  <span className="text-[11px] font-bold text-[#155E42] tabular-nums">
+                  <span className="text-[11px] font-bold text-[#4A6128] tabular-nums">
                     {formatGs(raffleSummary.receivedPyg)}
                   </span>
                 </div>
@@ -1204,8 +1204,8 @@ export function SaleForm({
         }
         className={`w-full h-12 rounded-xl text-white font-bold text-sm flex items-center justify-center gap-2 transition-all disabled:opacity-45 shadow-sm active:scale-[0.99] ${
           isCreditMode
-            ? 'bg-amber-700 hover:bg-amber-800'
-            : 'bg-[#155E42] hover:bg-[#0F4C35]'
+            ? 'bg-lilac-600 hover:bg-lilac-700'
+            : 'bg-[#4A6128] hover:bg-[#3B4E20]'
         }`}
       >
         <span>

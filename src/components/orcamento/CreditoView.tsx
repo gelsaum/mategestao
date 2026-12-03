@@ -214,7 +214,7 @@ export function CreditoView({ prefill, onConsumePrefill }: CreditoViewProps) {
             {formatGs(creditSummary.pendingTotalPyg)}
           </p>
           {creditSummary.pendingTotalBrl > 0 && (
-            <p className="text-[11px] font-bold text-[#155E42] tabular-nums">
+            <p className="text-[11px] font-bold text-[#4A6128] tabular-nums">
               + {formatBrl(creditSummary.pendingTotalBrl)}
             </p>
           )}
@@ -225,7 +225,7 @@ export function CreditoView({ prefill, onConsumePrefill }: CreditoViewProps) {
             creditSummary.overdueCount > 0
               ? 'bg-red-50 border-red-200 text-red-950'
               : creditSummary.activeAlertCount > 0
-                ? 'bg-amber-50 border-amber-200 text-amber-950'
+                ? 'bg-lilac-50 border-lilac-200 text-lilac-950'
                 : 'bg-emerald-50 border-emerald-200 text-emerald-950'
           }`}
         >
@@ -249,9 +249,9 @@ export function CreditoView({ prefill, onConsumePrefill }: CreditoViewProps) {
 
       {/* Painel de Alertas Próximos / Vencidos */}
       {creditSummary.urgentItems.length > 0 && (
-        <section className="bg-amber-50/80 rounded-2xl border border-amber-200 p-3.5 space-y-2.5">
-          <div className="flex items-center gap-1.5 text-amber-950">
-            <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0" />
+        <section className="bg-lilac-50/80 rounded-2xl border border-lilac-200 p-3.5 space-y-2.5">
+          <div className="flex items-center gap-1.5 text-lilac-950">
+            <AlertTriangle className="w-4 h-4 text-lilac-600 shrink-0" />
             <h2 className="text-xs font-extrabold uppercase tracking-wider">
               Avisos de Vencimento
             </h2>
@@ -270,7 +270,7 @@ export function CreditoView({ prefill, onConsumePrefill }: CreditoViewProps) {
               return (
                 <div
                   key={installment.id}
-                  className="p-2.5 rounded-xl bg-white border border-amber-200/80 flex items-center justify-between gap-2"
+                  className="p-2.5 rounded-xl bg-white border border-lilac-200/80 flex items-center justify-between gap-2"
                 >
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5 flex-wrap">
@@ -278,7 +278,7 @@ export function CreditoView({ prefill, onConsumePrefill }: CreditoViewProps) {
                         className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
                           isOverdue
                             ? 'bg-red-100 text-red-800'
-                            : 'bg-amber-100 text-amber-900'
+                            : 'bg-lilac-100 text-lilac-900'
                         }`}
                       >
                         {statusText}
@@ -291,7 +291,7 @@ export function CreditoView({ prefill, onConsumePrefill }: CreditoViewProps) {
                       {account.customerName} — {installment.installmentNumber}/
                       {account.installmentsCount}
                     </p>
-                    <p className="text-[11px] font-bold text-[#155E42] tabular-nums">
+                    <p className="text-[11px] font-bold text-[#4A6128] tabular-nums">
                       {formatMoneyByCurrency(installment.amount, account.currency)}
                     </p>
                   </div>
@@ -319,7 +319,7 @@ export function CreditoView({ prefill, onConsumePrefill }: CreditoViewProps) {
                     <button
                       type="button"
                       onClick={() => void markInstallmentPaid(installment.id, today, true)}
-                      className="px-2.5 h-8 rounded-lg bg-[#155E42] hover:bg-[#0F4C35] text-white text-[11px] font-bold"
+                      className="px-2.5 h-8 rounded-lg bg-[#4A6128] hover:bg-[#3B4E20] text-white text-[11px] font-bold"
                     >
                       Receber
                     </button>
@@ -339,7 +339,7 @@ export function CreditoView({ prefill, onConsumePrefill }: CreditoViewProps) {
         <button
           type="button"
           onClick={() => setShowForm((prev) => !prev)}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold bg-[#155E42] text-white hover:bg-[#0F4C35] shadow-2xs"
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold bg-[#4A6128] text-white hover:bg-[#3B4E20] shadow-2xs"
         >
           {showForm ? (
             <>
@@ -378,7 +378,7 @@ export function CreditoView({ prefill, onConsumePrefill }: CreditoViewProps) {
                 value={customerName}
                 onChange={(e) => setCustomerName(e.target.value)}
                 placeholder="Ex: Maria Souza"
-                className="w-full h-10 px-3 rounded-xl border border-stone-300 bg-stone-50/70 text-xs font-semibold text-stone-900 focus:outline-none focus:ring-2 focus:ring-[#155E42] focus:bg-white"
+                className="w-full h-10 px-3 rounded-xl border border-stone-300 bg-stone-50/70 text-xs font-semibold text-stone-900 focus:outline-none focus:ring-2 focus:ring-[#4A6128] focus:bg-white"
               />
             </div>
 
@@ -453,7 +453,7 @@ export function CreditoView({ prefill, onConsumePrefill }: CreditoViewProps) {
                 value={totalAmountRaw}
                 onChange={(e) => setTotalAmountRaw(e.target.value)}
                 placeholder={currency === 'BRL' ? '200,00' : '250000'}
-                className="w-full h-10 px-3 rounded-xl border border-stone-300 bg-stone-50/70 text-sm font-bold tabular-nums focus:outline-none focus:ring-2 focus:ring-[#155E42] focus:bg-white"
+                className="w-full h-10 px-3 rounded-xl border border-stone-300 bg-stone-50/70 text-sm font-bold tabular-nums focus:outline-none focus:ring-2 focus:ring-[#4A6128] focus:bg-white"
               />
             </div>
 
@@ -471,7 +471,7 @@ export function CreditoView({ prefill, onConsumePrefill }: CreditoViewProps) {
                 value={downPaymentRaw}
                 onChange={(e) => setDownPaymentRaw(e.target.value)}
                 placeholder="0"
-                className="w-full h-10 px-3 rounded-xl border border-stone-300 bg-stone-50/70 text-sm font-bold tabular-nums focus:outline-none focus:ring-2 focus:ring-[#155E42] focus:bg-white"
+                className="w-full h-10 px-3 rounded-xl border border-stone-300 bg-stone-50/70 text-sm font-bold tabular-nums focus:outline-none focus:ring-2 focus:ring-[#4A6128] focus:bg-white"
               />
             </div>
           </div>
@@ -571,7 +571,7 @@ export function CreditoView({ prefill, onConsumePrefill }: CreditoViewProps) {
                 type="checkbox"
                 checked={deductStock}
                 onChange={(e) => setDeductStock(e.target.checked)}
-                className="w-4 h-4 accent-[#155E42]"
+                className="w-4 h-4 accent-[#4A6128]"
               />
               <span>
                 Dar baixa automática no estoque ({linkedItems.length}{' '}
@@ -596,7 +596,7 @@ export function CreditoView({ prefill, onConsumePrefill }: CreditoViewProps) {
                       {item.installmentNumber}/{schedulePreview.items.length} ·{' '}
                       {formatDatePt(item.dueDate)}
                     </span>
-                    <span className="font-extrabold text-[#155E42]">
+                    <span className="font-extrabold text-[#4A6128]">
                       {formatMoneyByCurrency(item.amount, currency)}
                     </span>
                   </div>
@@ -608,7 +608,7 @@ export function CreditoView({ prefill, onConsumePrefill }: CreditoViewProps) {
           <button
             type="submit"
             disabled={submitting || schedulePreview.items.length === 0}
-            className="w-full h-11 rounded-xl bg-[#155E42] hover:bg-[#0F4C35] text-white font-bold text-sm flex items-center justify-center gap-2 transition-all disabled:opacity-45 shadow-sm"
+            className="w-full h-11 rounded-xl bg-[#4A6128] hover:bg-[#3B4E20] text-white font-bold text-sm flex items-center justify-center gap-2 transition-all disabled:opacity-45 shadow-sm"
           >
             <span>{submitting ? 'Salvando...' : 'Salvar Parcelamento'}</span>
             <ArrowRight className="w-4 h-4" />
@@ -632,7 +632,7 @@ export function CreditoView({ prefill, onConsumePrefill }: CreditoViewProps) {
             onClick={() => setFilter(opt.id)}
             className={`px-3 py-1 rounded-full text-[11px] font-bold shrink-0 transition-colors ${
               filter === opt.id
-                ? 'bg-[#155E42] text-white'
+                ? 'bg-[#4A6128] text-white'
                 : 'bg-white text-stone-600 border border-stone-200'
             }`}
           >
@@ -727,7 +727,7 @@ export function CreditoView({ prefill, onConsumePrefill }: CreditoViewProps) {
                                     : st.state === 'overdue'
                                       ? 'bg-red-100 text-red-800'
                                       : st.state === 'due_today' || st.state === 'due_soon'
-                                        ? 'bg-amber-100 text-amber-900'
+                                        ? 'bg-lilac-100 text-lilac-900'
                                         : 'bg-stone-100 text-stone-600'
                                 }`}
                               >
@@ -772,7 +772,7 @@ export function CreditoView({ prefill, onConsumePrefill }: CreditoViewProps) {
                                 <button
                                   type="button"
                                   onClick={() => void markInstallmentPaid(inst.id, today, true)}
-                                  className="px-2.5 h-8 rounded-lg bg-[#155E42] hover:bg-[#0F4C35] text-white text-[11px] font-bold inline-flex items-center gap-1"
+                                  className="px-2.5 h-8 rounded-lg bg-[#4A6128] hover:bg-[#3B4E20] text-white text-[11px] font-bold inline-flex items-center gap-1"
                                 >
                                   <CheckCircle2 className="w-3.5 h-3.5" />
                                   <span>Receber</span>

@@ -127,6 +127,7 @@ describe('WhatsApp text builders', () => {
       exchangeRate: 1400,
       installmentsCount: 2,
     });
+    expect(quote).toContain('Ateliê do Mate');
     expect(quote).toContain('2x Cuia Porongo');
     expect(quote).toContain('Gs. 190.000');
     expect(quote).toContain('Parcelado (2x)');

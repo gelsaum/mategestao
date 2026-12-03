@@ -105,7 +105,7 @@ export function VendasTab({
           onClick={() => setSection('vendas')}
           className={`h-10 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 transition-all ${
             section === 'vendas'
-              ? 'bg-white text-[#155E42] shadow-xs'
+              ? 'bg-white text-[#4A6128] shadow-xs'
               : 'text-stone-600 hover:text-stone-900'
           }`}
         >
@@ -118,7 +118,7 @@ export function VendasTab({
           onClick={() => setSection('prestacoes')}
           className={`h-10 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 transition-all ${
             section === 'prestacoes'
-              ? 'bg-white text-amber-900 shadow-xs'
+              ? 'bg-white text-lilac-700 shadow-xs'
               : 'text-stone-600 hover:text-stone-900'
           }`}
         >
@@ -127,7 +127,7 @@ export function VendasTab({
           {creditSummary.activeAlertCount > 0 && (
             <span
               className={`px-1.5 py-0.5 rounded-full text-[10px] font-extrabold text-white leading-none ${
-                creditSummary.overdueCount > 0 ? 'bg-red-600' : 'bg-amber-600'
+                creditSummary.overdueCount > 0 ? 'bg-red-600' : 'bg-lilac-600'
               }`}
             >
               {creditSummary.activeAlertCount}
@@ -144,7 +144,7 @@ export function VendasTab({
           <section className="bg-white rounded-2xl border border-stone-200/90 shadow-xs p-3 space-y-2.5">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-1.5 text-stone-700">
-                <Calendar className="w-3.5 h-3.5 text-[#155E42]" />
+                <Calendar className="w-3.5 h-3.5 text-[#4A6128]" />
                 <span className="text-[11px] font-extrabold uppercase tracking-wider">
                   Período do Lucro
                 </span>
@@ -165,7 +165,7 @@ export function VendasTab({
                     onClick={() => applyPreset(btn.id)}
                     className={`px-2 py-1 rounded-lg text-[10.5px] font-bold transition-colors ${
                       periodPreset === btn.id
-                        ? 'bg-[#155E42] text-white'
+                        ? 'bg-[#4A6128] text-white'
                         : 'bg-stone-100 text-stone-600 hover:bg-stone-200'
                     }`}
                   >
@@ -191,7 +191,7 @@ export function VendasTab({
                     setPeriodPreset('custom');
                     setStartDate(e.target.value);
                   }}
-                  className="w-full h-9 px-2.5 rounded-xl border border-stone-300 bg-stone-50/70 text-xs font-semibold text-stone-900 focus:outline-none focus:ring-2 focus:ring-[#155E42] focus:bg-white"
+                  className="w-full h-9 px-2.5 rounded-xl border border-stone-300 bg-stone-50/70 text-xs font-semibold text-stone-900 focus:outline-none focus:ring-2 focus:ring-[#4A6128] focus:bg-white"
                 />
               </div>
               <div>
@@ -209,7 +209,7 @@ export function VendasTab({
                     setPeriodPreset('custom');
                     setEndDate(e.target.value);
                   }}
-                  className="w-full h-9 px-2.5 rounded-xl border border-stone-300 bg-stone-50/70 text-xs font-semibold text-stone-900 focus:outline-none focus:ring-2 focus:ring-[#155E42] focus:bg-white"
+                  className="w-full h-9 px-2.5 rounded-xl border border-stone-300 bg-stone-50/70 text-xs font-semibold text-stone-900 focus:outline-none focus:ring-2 focus:ring-[#4A6128] focus:bg-white"
                 />
               </div>
             </div>
@@ -219,7 +219,7 @@ export function VendasTab({
           <div className="grid grid-cols-2 gap-2.5">
             <div className="bg-white rounded-2xl border border-stone-200/90 shadow-xs p-3.5">
               <div className="flex items-center gap-1.5 text-stone-500 mb-1">
-                <Wallet className="w-3.5 h-3.5 text-[#155E42]" />
+                <Wallet className="w-3.5 h-3.5 text-[#4A6128]" />
                 <span className="text-[11px] font-bold uppercase tracking-wide">
                   Total Vendido
                 </span>
@@ -266,7 +266,7 @@ export function VendasTab({
                 </>
               ) : (
                 <>
-                  <Plus className="w-3.5 h-3.5 text-[#155E42]" />
+                  <Plus className="w-3.5 h-3.5 text-[#4A6128]" />
                   <span>Nova Venda / Sorteio</span>
                 </>
               )}
@@ -301,7 +301,7 @@ export function VendasTab({
                     onClick={() => setFilter(opt.id)}
                     className={`px-2.5 py-1 rounded-full text-[11px] font-bold transition-colors ${
                       filter === opt.id
-                        ? 'bg-[#155E42] text-white'
+                        ? 'bg-[#4A6128] text-white'
                         : 'bg-white text-stone-600 border border-stone-200'
                     }`}
                   >

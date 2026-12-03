@@ -35,26 +35,28 @@ export function AuthScreen() {
   }
 
   return (
-    <div className="min-h-dvh w-full bg-stone-200 flex justify-center">
-      <div className="w-full max-w-[440px] min-h-dvh bg-[#F8F7F4] sm:shadow-2xl sm:border-x sm:border-stone-300/70 flex flex-col justify-center px-5 py-8">
-        <div className="bg-white rounded-2xl border border-stone-200/90 shadow-sm p-6 space-y-5">
-          <div className="text-center space-y-2">
-            <div className="mx-auto w-14 h-14 rounded-2xl bg-[#155E42] text-white flex items-center justify-center font-extrabold text-xl shadow-md">
-              MG
-            </div>
-            <h1 className="text-xl font-extrabold text-stone-900 tracking-tight">MateGestão</h1>
+    <div className="min-h-dvh w-full bg-[#EFE8DC] flex justify-center">
+      <div className="w-full max-w-[440px] min-h-dvh bg-[#FAF5EC] sm:shadow-2xl sm:border-x sm:border-stone-300/60 flex flex-col justify-center px-5 py-8">
+        <div className="bg-white rounded-2xl border border-lilac-200/80 shadow-sm p-6 space-y-5">
+          <div className="text-center space-y-2.5">
+            <img
+              src="/logo.png"
+              alt="Logo Ateliê do Mate"
+              className="mx-auto w-28 h-28 rounded-full object-cover bg-[#FAF5EC] shadow-md ring-4 ring-lilac-200/80"
+            />
+            <h1 className="text-xl font-extrabold text-stone-900 tracking-tight">Ateliê do Mate</h1>
             <p className="text-xs text-stone-600 leading-relaxed">
-              Compras (R$ → Gs.), estoque e vendas/sorteios de kits de chimarrão e tereré.
+              Artigos de Chimarrão · Compras, estoque, vendas e prestações.
             </p>
-            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-stone-100 text-stone-700 border border-stone-200">
+            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-lilac-50 text-lilac-900 border border-lilac-200">
               {repoMode === 'supabase' ? (
                 <>
-                  <Cloud className="w-3.5 h-3.5 text-[#155E42]" />
+                  <Cloud className="w-3.5 h-3.5 text-[#4A6128]" />
                   <span>Base compartilhada na nuvem (Supabase)</span>
                 </>
               ) : (
                 <>
-                  <HardDrive className="w-3.5 h-3.5 text-amber-700" />
+                  <HardDrive className="w-3.5 h-3.5 text-lilac-700" />
                   <span>Modo Demonstração Local</span>
                 </>
               )}
@@ -75,7 +77,7 @@ export function AuthScreen() {
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="voce@email.com"
-                  className="w-full h-11 pl-9 pr-3 rounded-xl border border-stone-300 bg-stone-50/70 text-sm text-stone-900 focus:outline-none focus:ring-2 focus:ring-[#155E42] focus:bg-white"
+                  className="w-full h-11 pl-9 pr-3 rounded-xl border border-stone-300 bg-stone-50/70 text-sm text-stone-900 focus:outline-none focus:ring-2 focus:ring-[#4A6128] focus:bg-white"
                 />
               </div>
             </div>
@@ -96,7 +98,7 @@ export function AuthScreen() {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••"
-                  className="w-full h-11 pl-9 pr-3 rounded-xl border border-stone-300 bg-stone-50/70 text-sm text-stone-900 focus:outline-none focus:ring-2 focus:ring-[#155E42] focus:bg-white"
+                  className="w-full h-11 pl-9 pr-3 rounded-xl border border-stone-300 bg-stone-50/70 text-sm text-stone-900 focus:outline-none focus:ring-2 focus:ring-[#4A6128] focus:bg-white"
                 />
               </div>
             </div>
@@ -110,7 +112,7 @@ export function AuthScreen() {
             <button
               type="submit"
               disabled={submitting}
-              className="w-full h-11 rounded-xl bg-[#155E42] hover:bg-[#0F4C35] active:scale-[0.99] text-white font-bold text-sm transition-all disabled:opacity-60 shadow-sm"
+              className="w-full h-11 rounded-xl bg-[#4A6128] hover:bg-[#3B4E20] active:scale-[0.99] text-white font-bold text-sm transition-all disabled:opacity-60 shadow-sm"
             >
               {submitting ? 'Entrando...' : 'Entrar'}
             </button>
@@ -131,7 +133,7 @@ export function AuthScreen() {
                   type="button"
                   onClick={() => void handleQuickDemo('admin@mategestao.app')}
                   disabled={submitting}
-                  className="h-10 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 text-xs font-bold transition-colors"
+                  className="h-10 rounded-xl bg-lilac-50 hover:bg-lilac-100 text-lilac-900 border border-lilac-200 text-xs font-bold transition-colors"
                 >
                   Entrar Usuário 1
                 </button>

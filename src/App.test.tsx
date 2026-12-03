@@ -5,7 +5,7 @@ import { App } from './App';
 import { getCurrentMonthStartIso, getLocalTodayIso } from './domain/pricing';
 import { LocalDemoRepository } from './services/localDemoRepository';
 
-describe('MateGestão End-to-End UI Flows', () => {
+describe('Ateliê do Mate End-to-End UI Flows', () => {
   let repo: LocalDemoRepository;
 
   beforeEach(() => {
@@ -17,11 +17,13 @@ describe('MateGestão End-to-End UI Flows', () => {
     const user = userEvent.setup();
     render(<App repository={repo} />);
 
-    // 1. Login via Demo button
+    // 1. Logo on Auth screen + Login via Demo button
+    expect(await screen.findByAltText('Logo Ateliê do Mate')).toBeInTheDocument();
     const demoBtn = await screen.findByRole('button', { name: /Entrar Usuário 1/i });
     await user.click(demoBtn);
 
     await screen.findByText('Novo Pedido de Compra');
+    expect(screen.getByAltText('Ateliê do Mate')).toBeInTheDocument();
 
     // 2. Compras: autocadastro de novo produto com frete rateado
     const rateInput = screen.getByLabelText(/Cotação travada/i);

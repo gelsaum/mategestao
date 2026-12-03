@@ -41,7 +41,7 @@ export function SaleHistoryCard({ sale, onDelete }: SaleHistoryCardProps) {
         <div className="flex items-start gap-2.5 min-w-0">
           <div
             className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 mt-0.5 ${
-              isRaffle ? 'bg-amber-50 text-amber-800' : 'bg-emerald-50 text-[#155E42]'
+              isRaffle ? 'bg-amber-50 text-amber-800' : 'bg-emerald-50 text-[#4A6128]'
             }`}
           >
             {isRaffle ? <Ticket className="w-4 h-4" /> : <ShoppingCart className="w-4 h-4" />}
@@ -99,7 +99,7 @@ export function SaleHistoryCard({ sale, onDelete }: SaleHistoryCardProps) {
             )}
             <p
               className={`text-[11px] font-bold tabular-nums ${
-                sale.realProfitPyg >= 0 ? 'text-[#155E42]' : 'text-red-600'
+                sale.realProfitPyg >= 0 ? 'text-[#4A6128]' : 'text-red-600'
               }`}
             >
               Lucro: {formatGs(sale.realProfitPyg)}

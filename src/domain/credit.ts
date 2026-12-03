@@ -225,7 +225,7 @@ export function buildWhatsappQuoteText(params: {
   exchangeRate?: number | null;
   installmentsCount?: number;
 }): string {
-  const lines = ['*Orçamento MateGestão*'];
+  const lines = ['*Orçamento Ateliê do Mate*'];
   for (const item of params.items) {
     const subtotal = item.quantity * item.unitPricePyg;
     lines.push(`• ${item.quantity}x ${item.name} — ${formatGs(subtotal)}`);

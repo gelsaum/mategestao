@@ -1,5 +1,31 @@
 @import "tailwindcss";
 
+@theme {
+  --color-emerald-50: #F4F7EE;
+  --color-emerald-100: #E5EED7;
+  --color-emerald-200: #CDDFB5;
+  --color-emerald-300: #AFC98B;
+  --color-emerald-400: #8CAF5F;
+  --color-emerald-500: #6D8E3E;
+  --color-emerald-600: #57732F;
+  --color-emerald-700: #4A6128;
+  --color-emerald-800: #3B4E20;
+  --color-emerald-900: #2F3E19;
+  --color-emerald-950: #212C11;
+
+  --color-lilac-50: #F9F5FC;
+  --color-lilac-100: #F0E6F8;
+  --color-lilac-200: #DFCCF0;
+  --color-lilac-300: #C9A9E4;
+  --color-lilac-400: #B188D4;
+  --color-lilac-500: #9669BE;
+  --color-lilac-600: #7B4FA4;
+  --color-lilac-700: #663E8A;
+  --color-lilac-800: #523170;
+  --color-lilac-900: #402658;
+  --color-lilac-950: #2A173B;
+}
+
 @layer base {
   html {
     font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto,

@@ -60,17 +60,19 @@ export function AppShell({
   const showBanner = creditSummary.activeAlertCount > 0 && activeTab !== 'vendas';
 
   return (
-    <div className="min-h-dvh w-full bg-stone-200 flex justify-center">
-      <div className="w-full max-w-[440px] min-h-dvh bg-[#F8F7F4] sm:shadow-2xl sm:border-x sm:border-stone-300/70 flex flex-col relative">
+    <div className="min-h-dvh w-full bg-[#EFE8DC] flex justify-center">
+      <div className="w-full max-w-[440px] min-h-dvh bg-[#FAF5EC] sm:shadow-2xl sm:border-x sm:border-stone-300/60 flex flex-col relative">
         {/* Top Header */}
-        <header className="sticky top-0 z-30 h-14 px-4 bg-[#155E42] text-white flex items-center justify-between shadow-sm">
+        <header className="sticky top-0 z-30 h-14 px-4 bg-[#4A6128] border-b-2 border-lilac-300/75 text-white flex items-center justify-between shadow-sm">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-8 h-8 rounded-lg bg-white/15 flex items-center justify-center shrink-0 font-extrabold text-sm tracking-tight">
-              MG
-            </div>
+            <img
+              src="/logo.png"
+              alt="Ateliê do Mate"
+              className="w-10 h-10 rounded-full object-cover bg-[#FAF5EC] ring-2 ring-lilac-200/80 shadow-xs shrink-0"
+            />
             <div className="min-w-0">
-              <p className="text-[11px] uppercase tracking-wider text-emerald-100/80 font-semibold leading-none">
-                MateGestão
+              <p className="text-[11px] uppercase tracking-wider text-lilac-100 font-semibold leading-none">
+                Ateliê do Mate
               </p>
               <h1 className="text-sm font-bold truncate leading-tight mt-0.5">
                 {currentTab.title}
@@ -80,7 +82,7 @@ export function AppShell({
 
           <div className="flex items-center gap-1.5 shrink-0">
             <span
-              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-white/15 text-emerald-50"
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-lilac-200/20 text-lilac-50 border border-lilac-200/30"
               title={repoMode === 'supabase' ? 'Sincronizado na nuvem' : 'Modo Demo Local'}
             >
               {repoMode === 'supabase' ? (
@@ -128,13 +130,13 @@ export function AppShell({
             className={`w-full px-3.5 py-2 flex items-center justify-between gap-2 text-left text-xs font-bold border-b transition-colors ${
               hasOverdue
                 ? 'bg-red-50 text-red-900 border-red-200 hover:bg-red-100/80'
-                : 'bg-amber-50 text-amber-950 border-amber-200 hover:bg-amber-100/80'
+                : 'bg-lilac-50 text-lilac-950 border-lilac-200 hover:bg-lilac-100/80'
             }`}
           >
             <div className="flex items-center gap-2 min-w-0">
               <BellRing
                 className={`w-4 h-4 shrink-0 ${
-                  hasOverdue ? 'text-red-600' : 'text-amber-700'
+                  hasOverdue ? 'text-red-600' : 'text-lilac-600'
                 }`}
               />
               <span className="truncate">
@@ -159,7 +161,7 @@ export function AppShell({
                 toast.type === 'error'
                   ? 'bg-red-50 text-red-900 border-red-200'
                   : toast.type === 'info'
-                    ? 'bg-amber-50 text-amber-900 border-amber-200'
+                    ? 'bg-lilac-50 text-lilac-900 border-lilac-200'
                     : 'bg-emerald-900 text-white border-emerald-800'
               }`}
             >
@@ -198,12 +200,12 @@ export function AppShell({
                   aria-current={isActive ? 'page' : undefined}
                   className={`flex flex-col items-center justify-center gap-1 text-[10px] font-semibold transition-colors relative ${
                     isActive
-                      ? 'text-[#155E42]'
+                      ? 'text-[#4A6128]'
                       : 'text-stone-500 hover:text-stone-800 active:text-stone-900'
                   }`}
                 >
                   {isActive && (
-                    <span className="absolute top-0 inset-x-2 h-0.5 rounded-b-full bg-[#155E42]" />
+                    <span className="absolute top-0 inset-x-2 h-0.5 rounded-b-full bg-lilac-400" />
                   )}
                   <div className="relative">
                     <Icon className={`w-[18px] h-[18px] ${isActive ? 'stroke-[2.3]' : 'stroke-[1.8]'}`} />
@@ -211,7 +213,7 @@ export function AppShell({
                       <span
                         aria-label={`${badgeCount} alertas de vencimento`}
                         className={`absolute -top-1.5 -right-2 min-w-[15px] h-[15px] px-1 rounded-full text-[9px] font-extrabold text-white flex items-center justify-center leading-none ${
-                          hasOverdue ? 'bg-red-600' : 'bg-amber-600'
+                          hasOverdue ? 'bg-red-600' : 'bg-lilac-600'
                         }`}
                       >
                         {badgeCount}

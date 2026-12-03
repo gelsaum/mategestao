@@ -254,8 +254,8 @@ export function ComprasTab() {
             <div
               className={`w-8 h-8 rounded-xl flex items-center justify-center ${
                 editingOrderId
-                  ? 'bg-amber-100 text-amber-800'
-                  : 'bg-emerald-50 text-[#155E42]'
+                  ? 'bg-lilac-100 text-lilac-800'
+                  : 'bg-emerald-50 text-[#4A6128]'
               }`}
             >
               {editingOrderId ? (
@@ -303,7 +303,7 @@ export function ComprasTab() {
                 required
                 value={purchaseDate}
                 onChange={(e) => setPurchaseDate(e.target.value)}
-                className="w-full h-11 px-3 rounded-xl border border-stone-300 bg-stone-50/70 text-sm text-stone-900 focus:outline-none focus:ring-2 focus:ring-[#155E42] focus:bg-white"
+                className="w-full h-11 px-3 rounded-xl border border-stone-300 bg-stone-50/70 text-sm text-stone-900 focus:outline-none focus:ring-2 focus:ring-[#4A6128] focus:bg-white"
               />
             </div>
 
@@ -321,7 +321,7 @@ export function ComprasTab() {
                 value={freightRaw}
                 onChange={(e) => setFreightRaw(e.target.value)}
                 placeholder="0,00"
-                className="w-full h-11 px-3 rounded-xl border border-stone-300 bg-stone-50/70 text-sm text-stone-900 tabular-nums focus:outline-none focus:ring-2 focus:ring-[#155E42] focus:bg-white"
+                className="w-full h-11 px-3 rounded-xl border border-stone-300 bg-stone-50/70 text-sm text-stone-900 tabular-nums focus:outline-none focus:ring-2 focus:ring-[#4A6128] focus:bg-white"
               />
             </div>
           </div>
@@ -339,7 +339,7 @@ export function ComprasTab() {
                 type="button"
                 onClick={() => void handleSuggestRate()}
                 disabled={fetchingRate}
-                className="inline-flex items-center gap-1 text-[11px] font-bold text-[#155E42] hover:text-[#0F4C35] disabled:opacity-60"
+                className="inline-flex items-center gap-1 text-[11px] font-bold text-[#4A6128] hover:text-[#3B4E20] disabled:opacity-60"
               >
                 {fetchingRate ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -360,7 +360,7 @@ export function ComprasTab() {
                 setRateInfo(null);
               }}
               placeholder="1400"
-              className="w-full h-11 px-3 rounded-xl border border-stone-300 bg-stone-50/70 text-sm font-semibold text-stone-900 tabular-nums focus:outline-none focus:ring-2 focus:ring-[#155E42] focus:bg-white"
+              className="w-full h-11 px-3 rounded-xl border border-stone-300 bg-stone-50/70 text-sm font-semibold text-stone-900 tabular-nums focus:outline-none focus:ring-2 focus:ring-[#4A6128] focus:bg-white"
             />
             {rateInfo && <p className="text-[11px] text-emerald-800 mt-1 font-medium">{rateInfo}</p>}
           </div>
@@ -386,7 +386,7 @@ export function ComprasTab() {
                   value={itemQtyRaw}
                   onChange={(e) => setItemQtyRaw(e.target.value)}
                   placeholder="1"
-                  className="w-full h-10 px-2.5 rounded-xl border border-stone-300 bg-white text-sm text-stone-900 tabular-nums focus:outline-none focus:ring-2 focus:ring-[#155E42]"
+                  className="w-full h-10 px-2.5 rounded-xl border border-stone-300 bg-white text-sm text-stone-900 tabular-nums focus:outline-none focus:ring-2 focus:ring-[#4A6128]"
                 />
               </div>
 
@@ -404,7 +404,7 @@ export function ComprasTab() {
                   value={itemPriceRaw}
                   onChange={(e) => setItemPriceRaw(e.target.value)}
                   placeholder="45,00"
-                  className="w-full h-10 px-2.5 rounded-xl border border-stone-300 bg-white text-sm text-stone-900 tabular-nums focus:outline-none focus:ring-2 focus:ring-[#155E42]"
+                  className="w-full h-10 px-2.5 rounded-xl border border-stone-300 bg-white text-sm text-stone-900 tabular-nums focus:outline-none focus:ring-2 focus:ring-[#4A6128]"
                 />
               </div>
             </div>
@@ -449,10 +449,10 @@ export function ComprasTab() {
                             onChange={(e) =>
                               handleUpdateDraftField(item.id, 'productName', e.target.value)
                             }
-                            className="w-full h-8 px-2 rounded-lg border border-stone-200 bg-stone-50/70 text-xs font-extrabold text-stone-900 focus:outline-none focus:ring-2 focus:ring-[#155E42] focus:bg-white"
+                            className="w-full h-8 px-2 rounded-lg border border-stone-200 bg-stone-50/70 text-xs font-extrabold text-stone-900 focus:outline-none focus:ring-2 focus:ring-[#4A6128] focus:bg-white"
                           />
                           {isNew && (
-                            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 shrink-0">
+                            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-lilac-100 text-lilac-900 shrink-0">
                               Novo
                             </span>
                           )}
@@ -469,7 +469,7 @@ export function ComprasTab() {
                               onChange={(e) =>
                                 handleUpdateDraftField(item.id, 'qtyRaw', e.target.value)
                               }
-                              className="w-full h-7 px-2 rounded-lg border border-stone-200 text-xs font-bold tabular-nums focus:outline-none focus:ring-2 focus:ring-[#155E42]"
+                              className="w-full h-7 px-2 rounded-lg border border-stone-200 text-xs font-bold tabular-nums focus:outline-none focus:ring-2 focus:ring-[#4A6128]"
                             />
                           </div>
                           <div className="flex items-center gap-1">
@@ -482,7 +482,7 @@ export function ComprasTab() {
                               onChange={(e) =>
                                 handleUpdateDraftField(item.id, 'priceRaw', e.target.value)
                               }
-                              className="w-full h-7 px-2 rounded-lg border border-stone-200 text-xs font-bold tabular-nums focus:outline-none focus:ring-2 focus:ring-[#155E42]"
+                              className="w-full h-7 px-2 rounded-lg border border-stone-200 text-xs font-bold tabular-nums focus:outline-none focus:ring-2 focus:ring-[#4A6128]"
                             />
                           </div>
                         </div>
@@ -540,7 +540,7 @@ export function ComprasTab() {
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
                   placeholder="Ex: Fornecedor Cidade do Leste / Transportadora"
-                  className="w-full h-10 px-3 rounded-xl border border-stone-300 bg-stone-50/70 text-xs text-stone-900 focus:outline-none focus:ring-2 focus:ring-[#155E42] focus:bg-white"
+                  className="w-full h-10 px-3 rounded-xl border border-stone-300 bg-stone-50/70 text-xs text-stone-900 focus:outline-none focus:ring-2 focus:ring-[#4A6128] focus:bg-white"
                 />
               </div>
 
@@ -566,7 +566,7 @@ export function ComprasTab() {
                   type="checkbox"
                   checked={deductFromCash}
                   onChange={(e) => setDeductFromCash(e.target.checked)}
-                  className="w-4 h-4 rounded accent-[#155E42]"
+                  className="w-4 h-4 rounded accent-[#4A6128]"
                 />
                 <span>Descontar total em R$ do Caixa ({formatBrl(allocation.totalBrl)})</span>
               </label>
@@ -576,7 +576,7 @@ export function ComprasTab() {
           <button
             type="submit"
             disabled={submitting || draftItems.length === 0}
-            className="w-full h-12 rounded-xl bg-[#155E42] hover:bg-[#0F4C35] active:scale-[0.99] text-white font-bold text-sm flex items-center justify-center gap-2 transition-all disabled:opacity-45 shadow-sm"
+            className="w-full h-12 rounded-xl bg-[#4A6128] hover:bg-[#3B4E20] active:scale-[0.99] text-white font-bold text-sm flex items-center justify-center gap-2 transition-all disabled:opacity-45 shadow-sm"
           >
             <span>
               {submitting

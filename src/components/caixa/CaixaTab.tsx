@@ -230,7 +230,7 @@ export function CaixaTab() {
             onClick={() => setActionMode('manual')}
             className={`h-9 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-all ${
               actionMode === 'manual'
-                ? 'bg-white text-[#155E42] shadow-xs'
+                ? 'bg-white text-[#4A6128] shadow-xs'
                 : 'text-stone-600 hover:text-stone-900'
             }`}
           >
@@ -282,7 +282,7 @@ export function CaixaTab() {
                   value={amountPygRaw}
                   onChange={(e) => setAmountPygRaw(e.target.value)}
                   placeholder="710000"
-                  className="w-full h-10 px-3 rounded-xl border border-stone-300 bg-stone-50/70 text-sm font-bold tabular-nums focus:outline-none focus:ring-2 focus:ring-[#155E42] focus:bg-white"
+                  className="w-full h-10 px-3 rounded-xl border border-stone-300 bg-stone-50/70 text-sm font-bold tabular-nums focus:outline-none focus:ring-2 focus:ring-[#4A6128] focus:bg-white"
                 />
               </div>
 
@@ -301,7 +301,7 @@ export function CaixaTab() {
                   value={amountBrlRaw}
                   onChange={(e) => setAmountBrlRaw(e.target.value)}
                   placeholder="500,00"
-                  className="w-full h-10 px-3 rounded-xl border border-stone-300 bg-stone-50/70 text-sm font-bold tabular-nums focus:outline-none focus:ring-2 focus:ring-[#155E42] focus:bg-white"
+                  className="w-full h-10 px-3 rounded-xl border border-stone-300 bg-stone-50/70 text-sm font-bold tabular-nums focus:outline-none focus:ring-2 focus:ring-[#4A6128] focus:bg-white"
                 />
               </div>
             </div>
@@ -329,7 +329,7 @@ export function CaixaTab() {
                   required
                   value={exchangeDate}
                   onChange={(e) => setExchangeDate(e.target.value)}
-                  className="w-full h-10 px-2.5 rounded-xl border border-stone-300 bg-stone-50/70 text-xs text-stone-900 focus:outline-none focus:ring-2 focus:ring-[#155E42] focus:bg-white"
+                  className="w-full h-10 px-2.5 rounded-xl border border-stone-300 bg-stone-50/70 text-xs text-stone-900 focus:outline-none focus:ring-2 focus:ring-[#4A6128] focus:bg-white"
                 />
               </div>
               <div className="col-span-3">
@@ -345,7 +345,7 @@ export function CaixaTab() {
                   value={exchangeNote}
                   onChange={(e) => setExchangeNote(e.target.value)}
                   placeholder="Ex: Câmbio para pedido"
-                  className="w-full h-10 px-3 rounded-xl border border-stone-300 bg-stone-50/70 text-xs text-stone-900 focus:outline-none focus:ring-2 focus:ring-[#155E42] focus:bg-white"
+                  className="w-full h-10 px-3 rounded-xl border border-stone-300 bg-stone-50/70 text-xs text-stone-900 focus:outline-none focus:ring-2 focus:ring-[#4A6128] focus:bg-white"
                 />
               </div>
             </div>
@@ -353,7 +353,7 @@ export function CaixaTab() {
             <button
               type="submit"
               disabled={submittingExchange || impliedRate === null}
-              className="w-full h-11 rounded-xl bg-[#155E42] hover:bg-[#0F4C35] text-white font-bold text-sm flex items-center justify-center gap-2 transition-all disabled:opacity-45 shadow-sm"
+              className="w-full h-11 rounded-xl bg-[#4A6128] hover:bg-[#3B4E20] text-white font-bold text-sm flex items-center justify-center gap-2 transition-all disabled:opacity-45 shadow-sm"
             >
               <span>
                 {submittingExchange ? 'Registrando...' : 'Registrar Conversão no Caixa'}
@@ -370,7 +370,7 @@ export function CaixaTab() {
                   onClick={() => setManualType('manual_in')}
                   className={`h-8 rounded-lg text-[11px] font-bold ${
                     manualType === 'manual_in'
-                      ? 'bg-white text-[#155E42] shadow-xs'
+                      ? 'bg-white text-[#4A6128] shadow-xs'
                       : 'text-stone-600'
                   }`}
                 >
@@ -505,7 +505,7 @@ export function CaixaTab() {
               onClick={() => setHistoryFilter(opt.id)}
               className={`px-2.5 py-1 rounded-full text-[11px] font-bold shrink-0 transition-colors ${
                 historyFilter === opt.id
-                  ? 'bg-[#155E42] text-white'
+                  ? 'bg-[#4A6128] text-white'
                   : 'bg-white text-stone-600 border border-stone-200'
               }`}
             >
@@ -559,7 +559,7 @@ export function CaixaTab() {
                       {mov.deltaBrl !== 0 && (
                         <p
                           className={`text-xs font-extrabold ${
-                            mov.deltaBrl > 0 ? 'text-[#155E42]' : 'text-rose-700'
+                            mov.deltaBrl > 0 ? 'text-[#4A6128]' : 'text-rose-700'
                           }`}
                         >
                           {mov.deltaBrl > 0 ? '+' : ''}
@@ -569,7 +569,7 @@ export function CaixaTab() {
                       {mov.deltaPyg !== 0 && (
                         <p
                           className={`text-xs font-extrabold ${
-                            mov.deltaPyg > 0 ? 'text-[#155E42]' : 'text-rose-700'
+                            mov.deltaPyg > 0 ? 'text-[#4A6128]' : 'text-rose-700'
                           }`}
                         >
                           {mov.deltaPyg > 0 ? '+' : ''}

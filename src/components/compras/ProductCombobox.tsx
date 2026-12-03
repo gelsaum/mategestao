@@ -65,7 +65,7 @@ export function ProductCombobox({ products, value, onChange }: ProductComboboxPr
           }}
           placeholder="Ex: Cuia Porongo ou digite nome novo"
           autoComplete="off"
-          className="w-full h-11 pl-9 pr-3 rounded-xl border border-stone-300 bg-stone-50/70 text-sm text-stone-900 focus:outline-none focus:ring-2 focus:ring-[#155E42] focus:bg-white"
+          className="w-full h-11 pl-9 pr-3 rounded-xl border border-stone-300 bg-stone-50/70 text-sm text-stone-900 focus:outline-none focus:ring-2 focus:ring-[#4A6128] focus:bg-white"
         />
       </div>
 

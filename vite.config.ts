@@ -9,14 +9,14 @@ export default defineConfig({
     tailwindcss(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['icon.svg', 'apple-touch-icon.png', 'icon-192.png', 'icon-512.png'],
+      includeAssets: ['logo.png', 'favicon.png', 'apple-touch-icon.png', 'icon-192.png', 'icon-512.png'],
       manifest: {
-        name: 'MateGestão — Chimarrão & Tereré',
-        short_name: 'MateGestão',
+        name: 'Ateliê do Mate — Artigos de Chimarrão',
+        short_name: 'Ateliê do Mate',
         description:
-          'Gestão enxuta de compras (R$ → Gs.), estoque e vendas/sorteios de kits de chimarrão e tereré.',
-        theme_color: '#155E42',
-        background_color: '#F8F7F4',
+          'Gestão de compras (R$ → Gs.), estoque, vendas, prestações e orçamento do Ateliê do Mate.',
+        theme_color: '#4A6128',
+        background_color: '#FAF5EC',
         display: 'standalone',
         orientation: 'portrait',
         start_url: '/',

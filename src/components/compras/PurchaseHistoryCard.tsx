@@ -31,7 +31,7 @@ export function PurchaseHistoryCard({ order, settings, onEdit }: PurchaseHistory
         className="w-full p-3.5 text-left flex items-center justify-between gap-2 hover:bg-stone-50/60 transition-colors"
       >
         <div className="flex items-start gap-2.5 min-w-0">
-          <div className="w-9 h-9 rounded-xl bg-emerald-50 text-[#155E42] flex items-center justify-center shrink-0 mt-0.5">
+          <div className="w-9 h-9 rounded-xl bg-emerald-50 text-[#4A6128] flex items-center justify-center shrink-0 mt-0.5">
             <ReceiptText className="w-4 h-4" />
           </div>
           <div className="min-w-0">

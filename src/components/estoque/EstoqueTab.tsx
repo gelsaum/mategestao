@@ -49,7 +49,7 @@ export function EstoqueTab() {
         </div>
         <div className="bg-white rounded-2xl border border-stone-200/90 p-3 shadow-xs">
           <span className="block text-[10px] font-semibold text-stone-500 uppercase">Unidades</span>
-          <span className="text-base font-extrabold text-[#155E42] tabular-nums">
+          <span className="text-base font-extrabold text-[#4A6128] tabular-nums">
             {summary.totalUnits}
           </span>
         </div>
@@ -73,7 +73,7 @@ export function EstoqueTab() {
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Buscar no estoque..."
             aria-label="Buscar no estoque"
-            className="w-full h-11 pl-10 pr-9 rounded-xl border border-stone-300 bg-white text-sm text-stone-900 focus:outline-none focus:ring-2 focus:ring-[#155E42]"
+            className="w-full h-11 pl-10 pr-9 rounded-xl border border-stone-300 bg-white text-sm text-stone-900 focus:outline-none focus:ring-2 focus:ring-[#4A6128]"
           />
           {query && (
             <button
@@ -101,7 +101,7 @@ export function EstoqueTab() {
               onClick={() => setFilter(item.id)}
               className={`px-3 py-1.5 rounded-full text-xs font-bold transition-colors ${
                 filter === item.id
-                  ? 'bg-[#155E42] text-white'
+                  ? 'bg-[#4A6128] text-white'
                   : 'bg-white text-stone-600 border border-stone-200 hover:bg-stone-100'
               }`}
             >
@@ -157,7 +157,7 @@ export function EstoqueTab() {
                     <span className="block text-[10px] font-bold uppercase tracking-wider text-emerald-700">
                       Preço Sugerido
                     </span>
-                    <span className="text-lg font-extrabold text-[#155E42] tabular-nums leading-tight">
+                    <span className="text-lg font-extrabold text-[#4A6128] tabular-nums leading-tight">
                       {formatGs(pricing.suggestedPricePyg)}
                     </span>
                   </div>

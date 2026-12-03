@@ -1,6 +1,6 @@
-# MateGestão — Chimarrão & Tereré
+# Ateliê do Mate — Artigos de Chimarrão
 
-Web App PWA mobile-first (`max-width: 440px` centralizado no desktop e tela cheia no celular) em **React + Tailwind CSS + Supabase** para gestão enxuta de compras (`R$ → Gs.`), precificação em Guaranis, estoque, vendas/sorteios (Tapadita em R$ e Gs.) e controle de Caixa.
+Web App PWA mobile-first (`max-width: 440px` centralizado no desktop e tela cheia no celular) em **React + Tailwind CSS + Supabase** para gestão de compras (`R$ → Gs.`), precificação em Guaranis, estoque, vendas/sorteios, prestações e controle de Caixa.
 
 ## Funcionalidades
 
