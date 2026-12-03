@@ -50,6 +50,7 @@ interface AppContextValue {
   refreshData: () => Promise<void>;
   saveSettings: (next: AppSettings) => Promise<void>;
   submitPurchaseOrder: (input: CreatePurchaseOrderInput) => Promise<void>;
+  editPurchaseOrder: (orderId: string, input: CreatePurchaseOrderInput) => Promise<void>;
   submitSale: (input: CreateSaleInput) => Promise<void>;
   removeSale: (saleId: string) => Promise<void>;
   submitCashExchange: (input: CreateCashExchangeInput) => Promise<void>;
@@ -192,6 +193,15 @@ export function AppProvider({ children, repository = dataRepository }: AppProvid
     [repository, refreshData, showToast]
   );
 
+  const editPurchaseOrder = useCallback(
+    async (orderId: string, input: CreatePurchaseOrderInput) => {
+      await repository.updatePurchaseOrder(orderId, input);
+      await refreshData();
+      showToast('Pedido de compra atualizado e custos recalculados!');
+    },
+    [repository, refreshData, showToast]
+  );
+
   const submitSale = useCallback(
     async (input: CreateSaleInput) => {
       await repository.createSale(input);
@@ -305,6 +315,7 @@ export function AppProvider({ children, repository = dataRepository }: AppProvid
       refreshData,
       saveSettings,
       submitPurchaseOrder,
+      editPurchaseOrder,
       submitSale,
       removeSale,
       submitCashExchange,
@@ -335,6 +346,7 @@ export function AppProvider({ children, repository = dataRepository }: AppProvid
       refreshData,
       saveSettings,
       submitPurchaseOrder,
+      editPurchaseOrder,
       submitSale,
       removeSale,
       submitCashExchange,

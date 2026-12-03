@@ -18,6 +18,7 @@ export interface DataRepository {
   loadAllData(): Promise<AppDataBundle>;
   updateSettings(settings: AppSettings): Promise<AppSettings>;
   createPurchaseOrder(input: CreatePurchaseOrderInput): Promise<void>;
+  updatePurchaseOrder(orderId: string, input: CreatePurchaseOrderInput): Promise<void>;
   createSale(input: CreateSaleInput): Promise<void>;
   deleteSale(saleId: string): Promise<void>;
   createCashExchange(input: CreateCashExchangeInput): Promise<void>;

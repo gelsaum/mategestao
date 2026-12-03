@@ -490,6 +490,229 @@ export class LocalDemoRepository implements DataRepository {
     });
   }
 
+  async updatePurchaseOrder(orderId: string, input: CreatePurchaseOrderInput): Promise<void> {
+    if (input.exchangeRate <= 0) {
+      throw new Error('Cotação do Real deve ser maior que zero.');
+    }
+    if (input.freightBrl < 0) {
+      throw new Error('Frete não pode ser negativo.');
+    }
+    if (input.items.length === 0) {
+      throw new Error('Adicione ao menos um item ao pedido.');
+    }
+
+    const store = this.readStore();
+    const orderIdx = store.purchaseOrders.findIndex((o) => o.id === orderId);
+    if (orderIdx === -1) {
+      throw new Error('Pedido de compra não encontrado.');
+    }
+
+    const oldOrder = store.purchaseOrders[orderIdx];
+    const now = new Date().toISOString();
+    const orderDate = input.purchaseDate || oldOrder.purchaseDate;
+
+    const allocation = calculatePurchaseAllocation(
+      input.items.map((item, idx) => ({
+        id: `draft-${idx}`,
+        productName: item.productName.trim(),
+        quantity: item.quantity,
+        unitPriceBrl: item.unitPriceBrl,
+      })),
+      input.freightBrl,
+      input.exchangeRate,
+      store.settings
+    );
+
+    let nextProducts = [...store.products];
+
+    // Rename unreferenced old product in-place when user fixed a typo
+    const newNormSet = new Set(allocation.items.map((i) => normalizeProductName(i.productName)));
+    for (let idx = 0; idx < allocation.items.length; idx++) {
+      const cleanNewName = allocation.items[idx].productName.trim();
+      const newNorm = normalizeProductName(cleanNewName);
+      if (nextProducts.some((p) => p.normalizedName === newNorm)) continue;
+
+      const candidateOld = oldOrder.items[idx];
+      if (!candidateOld) continue;
+      const oldProdIdx = nextProducts.findIndex((p) => p.id === candidateOld.productId);
+      if (oldProdIdx === -1) continue;
+
+      const oldProd = nextProducts[oldProdIdx];
+      if (newNormSet.has(oldProd.normalizedName)) continue;
+
+      const usedInOtherPurchases = store.purchaseOrders.some(
+        (o) => o.id !== orderId && o.items.some((i) => i.productId === oldProd.id)
+      );
+      const usedInSales = store.sales.some((s) =>
+        s.items.some((i) => i.productId === oldProd.id)
+      );
+
+      if (!usedInOtherPurchases && !usedInSales) {
+        nextProducts = nextProducts.map((p, i) =>
+          i === oldProdIdx
+            ? { ...p, name: cleanNewName, normalizedName: newNorm, updatedAt: now }
+            : p
+        );
+      }
+    }
+
+    // Resolve or create product for each new item
+    const newOrderItems = allocation.items.map((calcItem) => {
+      const cleanName = calcItem.productName.trim();
+      const normName = normalizeProductName(cleanName);
+      let prod = nextProducts.find((p) => p.normalizedName === normName);
+
+      if (!prod) {
+        prod = {
+          id: makeId(),
+          name: cleanName,
+          normalizedName: normName,
+          stockQty: 0,
+          realUnitCostPyg: calcItem.realUnitCostPyg,
+          lastUnitCostPyg: calcItem.realUnitCostPyg,
+          createdAt: now,
+          updatedAt: now,
+        };
+        nextProducts = [...nextProducts, prod];
+      }
+
+      return {
+        id: makeId(),
+        productId: prod.id,
+        productName: cleanName,
+        quantity: calcItem.quantity,
+        unitPriceBrl: calcItem.unitPriceBrl,
+        sharePercent: calcItem.sharePercent,
+        allocatedFreightBrl: calcItem.allocatedFreightBrl,
+        realUnitCostPyg: calcItem.realUnitCostPyg,
+      };
+    });
+
+    const oldQtyByProd = new Map<string, number>();
+    for (const item of oldOrder.items) {
+      oldQtyByProd.set(item.productId, (oldQtyByProd.get(item.productId) ?? 0) + item.quantity);
+    }
+    const newQtyByProd = new Map<string, number>();
+    for (const item of newOrderItems) {
+      newQtyByProd.set(item.productId, (newQtyByProd.get(item.productId) ?? 0) + item.quantity);
+    }
+
+    const affectedIds = new Set<string>([...oldQtyByProd.keys(), ...newQtyByProd.keys()]);
+    for (const prodId of affectedIds) {
+      const prod = nextProducts.find((p) => p.id === prodId);
+      if (!prod) continue;
+      const delta = (newQtyByProd.get(prodId) ?? 0) - (oldQtyByProd.get(prodId) ?? 0);
+      if (prod.stockQty + delta < 0) {
+        throw new Error(
+          `Não é possível reduzir "${prod.name}" abaixo de ${Math.abs(delta)} un. pois parte já foi vendida.`
+        );
+      }
+    }
+
+    const updatedOrder: PurchaseOrder = {
+      ...oldOrder,
+      purchaseDate: orderDate,
+      exchangeRate: input.exchangeRate,
+      freightBrl: input.freightBrl,
+      merchandiseTotalBrl: allocation.merchandiseTotalBrl,
+      totalCostPyg: allocation.totalCostPyg,
+      notes: input.notes?.trim() || undefined,
+      items: newOrderItems,
+    };
+
+    const nextOrders = store.purchaseOrders.map((o, i) => (i === orderIdx ? updatedOrder : o));
+
+    // Recalculate stock and costs for every affected product from purchase history
+    const sortedOrders = [...nextOrders].sort((a, b) => {
+      if (a.purchaseDate !== b.purchaseDate) {
+        return b.purchaseDate.localeCompare(a.purchaseDate);
+      }
+      return b.createdAt.localeCompare(a.createdAt);
+    });
+
+    nextProducts = nextProducts.map((prod) => {
+      if (!affectedIds.has(prod.id)) return prod;
+      const delta = (newQtyByProd.get(prod.id) ?? 0) - (oldQtyByProd.get(prod.id) ?? 0);
+      const nextStock = prod.stockQty + delta;
+
+      let remaining = nextStock;
+      let weightedSum = 0;
+      let weightedQty = 0;
+      let lastCost: number | null = null;
+
+      for (const ord of sortedOrders) {
+        for (const item of ord.items) {
+          if (item.productId !== prod.id) continue;
+          if (lastCost === null) {
+            lastCost = item.realUnitCostPyg;
+          }
+          if (remaining > 0) {
+            const take = Math.min(item.quantity, remaining);
+            weightedSum += take * item.realUnitCostPyg;
+            weightedQty += take;
+            remaining -= take;
+          }
+        }
+      }
+
+      const resolvedLast = lastCost ?? prod.lastUnitCostPyg;
+      const resolvedAvg =
+        weightedQty > 0 ? Math.round(weightedSum / weightedQty) : resolvedLast;
+
+      return {
+        ...prod,
+        stockQty: nextStock,
+        realUnitCostPyg: resolvedAvg,
+        lastUnitCostPyg: resolvedLast,
+        updatedAt: now,
+      };
+    });
+
+    // Clean up orphaned products with 0 stock, 0 purchases, 0 sales
+    nextProducts = nextProducts.filter((prod) => {
+      if (prod.stockQty > 0) return true;
+      const hasPurchase = nextOrders.some((o) => o.items.some((i) => i.productId === prod.id));
+      const hasSale = store.sales.some((s) => s.items.some((i) => i.productId === prod.id));
+      return hasPurchase || hasSale;
+    });
+
+    // Sync linked cash movement
+    const shouldDeduct = input.deductFromCash !== false && allocation.totalBrl > 0;
+    const existingCashIdx = store.cashMovements.findIndex(
+      (m) => m.purchaseOrderId === orderId
+    );
+    let nextMovements = [...store.cashMovements];
+
+    if (shouldDeduct) {
+      const updatedCash: CashMovement = {
+        id: existingCashIdx >= 0 ? nextMovements[existingCashIdx].id : makeId(),
+        movementDate: orderDate,
+        movementType: 'purchase_out',
+        deltaBrl: -allocation.totalBrl,
+        deltaPyg: 0,
+        exchangeRate: input.exchangeRate,
+        description: input.notes?.trim() || 'Compra de mercadoria (R$)',
+        saleId: null,
+        purchaseOrderId: orderId,
+        createdAt: existingCashIdx >= 0 ? nextMovements[existingCashIdx].createdAt : now,
+      };
+      if (existingCashIdx >= 0) {
+        nextMovements = nextMovements.map((m, i) => (i === existingCashIdx ? updatedCash : m));
+      } else {
+        nextMovements = [updatedCash, ...nextMovements];
+      }
+    } else if (existingCashIdx >= 0) {
+      nextMovements = nextMovements.filter((_, i) => i !== existingCashIdx);
+    }
+
+    this.writeStore({
+      ...store,
+      products: nextProducts,
+      purchaseOrders: nextOrders,
+      cashMovements: nextMovements,
+    });
+  }
+
   async createSale(input: CreateSaleInput): Promise<void> {
     if (input.items.length === 0) {
       throw new Error('Selecione ao menos um item do estoque.');

@@ -185,4 +185,58 @@ describe('LocalDemoRepository', () => {
     const afterDelete = await repo.loadAllData();
     expect(afterDelete.creditAccounts.some((a) => a.id === createdAccount.id)).toBe(false);
   });
+
+  test('edits an existing purchase order, renames item without duplicates, and recalculates stock/cost', async () => {
+    await repo.createPurchaseOrder({
+      purchaseDate: '2026-12-01',
+      exchangeRate: 1400,
+      freightBrl: 0,
+      deductFromCash: true,
+      notes: 'Pedido original',
+      items: [
+        {
+          productName: 'Termo Errado',
+          quantity: 2,
+          unitPriceBrl: 50,
+        },
+      ],
+    });
+
+    const afterCreate = await repo.loadAllData();
+    const createdOrder = afterCreate.purchaseOrders[0];
+    const cashAfterCreate = calculateCashBalances(afterCreate.cashMovements);
+
+    await repo.updatePurchaseOrder(createdOrder.id, {
+      purchaseDate: '2026-12-02',
+      exchangeRate: 1500,
+      freightBrl: 20,
+      deductFromCash: true,
+      notes: 'Pedido corrigido',
+      items: [
+        {
+          productName: 'Termo Correto',
+          quantity: 4,
+          unitPriceBrl: 60,
+        },
+      ],
+    });
+
+    const afterEdit = await repo.loadAllData();
+    const editedOrder = afterEdit.purchaseOrders.find((o) => o.id === createdOrder.id)!;
+    const renamedProduct = afterEdit.products.find((p) => p.id === createdOrder.items[0].productId)!;
+    const cashAfterEdit = calculateCashBalances(afterEdit.cashMovements);
+
+    expect(editedOrder.notes).toBe('Pedido corrigido');
+    expect(editedOrder.merchandiseTotalBrl).toBe(240);
+    expect(editedOrder.freightBrl).toBe(20);
+    expect(editedOrder.totalCostPyg).toBe(390000); // 260 * 1500
+    expect(afterEdit.products.some((p) => p.name === 'Termo Errado')).toBe(false);
+    expect(renamedProduct.name).toBe('Termo Correto');
+    expect(renamedProduct.stockQty).toBe(4);
+    // Unit cost BRL = (240 + 20) / 4 = 65 -> 65 * 1500 = 97.500 Gs.
+    expect(renamedProduct.realUnitCostPyg).toBe(97500);
+    expect(renamedProduct.lastUnitCostPyg).toBe(97500);
+    // Cash difference: originally -100 BRL, now -260 BRL => net -160 BRL
+    expect(cashAfterEdit.balanceBrl).toBeCloseTo(cashAfterCreate.balanceBrl - 160, 2);
+  });
 });

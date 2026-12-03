@@ -34,7 +34,7 @@ const TAB_ITEMS: Array<{
   { id: 'estoque', label: 'Estoque', title: 'Estoque & Preços', icon: Package },
   { id: 'vendas', label: 'Vendas', title: 'Vendas & Sorteios', icon: Ticket },
   { id: 'caixa', label: 'Caixa', title: 'Caixa (R$ & Gs.)', icon: Wallet },
-  { id: 'orcamento', label: 'Orçam.', title: 'Orçamento & Crédito', icon: Calculator },
+  { id: 'orcamento', label: 'Orçam.', title: 'Simulador de Orçamento', icon: Calculator },
   { id: 'config', label: 'Config', title: 'Precificação Global', icon: SlidersHorizontal },
 ];
 
@@ -57,7 +57,7 @@ export function AppShell({
   const currentTab = TAB_ITEMS.find((t) => t.id === activeTab) ?? TAB_ITEMS[0];
 
   const hasOverdue = creditSummary.overdueCount > 0;
-  const showBanner = creditSummary.activeAlertCount > 0 && activeTab !== 'orcamento';
+  const showBanner = creditSummary.activeAlertCount > 0 && activeTab !== 'vendas';
 
   return (
     <div className="min-h-dvh w-full bg-stone-200 flex justify-center">
@@ -144,7 +144,7 @@ export function AppShell({
               </span>
             </div>
             <span className="inline-flex items-center gap-0.5 text-[11px] underline shrink-0">
-              Ver Crédito
+              Ver Prestações
               <ChevronRight className="w-3.5 h-3.5" />
             </span>
           </button>
@@ -188,7 +188,7 @@ export function AppShell({
             {TAB_ITEMS.map((tab) => {
               const Icon = tab.icon;
               const isActive = activeTab === tab.id;
-              const badgeCount = tab.id === 'orcamento' ? creditSummary.activeAlertCount : 0;
+              const badgeCount = tab.id === 'vendas' ? creditSummary.activeAlertCount : 0;
 
               return (
                 <button

@@ -70,7 +70,8 @@ describe('MateGestão End-to-End UI Flows', () => {
     await screen.findByText(/Parâmetros salvos/i);
 
     // 5. Vendas e Sorteios: checar filtro de período (início do mês até hoje) e Tapadita R$ + Gs.
-    await user.click(screen.getByRole('button', { name: 'Vendas' }));
+    const navVendas = screen.getByRole('navigation', { name: /Navegação principal/i });
+    await user.click(within(navVendas).getByRole('button', { name: /Vendas/i }));
     await screen.findByText('Total Vendido');
 
     expect(screen.getByLabelText('De')).toHaveValue(getCurrentMonthStartIso());
@@ -124,7 +125,8 @@ describe('MateGestão End-to-End UI Flows', () => {
     await screen.findByText('Novo Pedido de Compra');
 
     // Vendas: testar venda avulsa em R$ e presets de período
-    await user.click(screen.getByRole('button', { name: 'Vendas' }));
+    const navPre = screen.getByRole('navigation', { name: /Navegação principal/i });
+    await user.click(within(navPre).getByRole('button', { name: /Vendas/i }));
     await screen.findByText('Total Vendido');
 
     await user.click(screen.getByRole('button', { name: '7d' }));
@@ -139,6 +141,11 @@ describe('MateGestão End-to-End UI Flows', () => {
 
     await user.click(screen.getByRole('button', { name: /Registrar Venda e Baixar Estoque/i }));
     await screen.findByText(/Venda registrada no estoque e no Caixa/i);
+
+    // Expand sale card to verify SaleHistoryCard details
+    const saleCardBtn = screen.getAllByRole('button', { name: /R\$\s*80,00/i })[0];
+    await user.click(saleCardBtn);
+    expect(await screen.findByText(/Itens baixados do estoque/i)).toBeInTheDocument();
 
     // Caixa: testar lançamento manual e filtros
     await user.click(screen.getByRole('button', { name: 'Caixa' }));
@@ -155,7 +162,7 @@ describe('MateGestão End-to-End UI Flows', () => {
     await user.click(screen.getByRole('button', { name: 'Conversões' }));
     await user.click(screen.getByRole('button', { name: 'Todos' }));
     const nav = screen.getByRole('navigation', { name: /Navegação principal/i });
-    await user.click(within(nav).getByRole('button', { name: 'Vendas' }));
+    await user.click(within(nav).getByRole('button', { name: /Vendas/i }));
     await screen.findByText('Total Vendido');
   });
 
@@ -172,7 +179,7 @@ describe('MateGestão End-to-End UI Flows', () => {
     // Go to Orçam. tab
     const nav = screen.getByRole('navigation', { name: /Navegação principal/i });
     await user.click(within(nav).getByRole('button', { name: /Orçam\./i }));
-    await screen.findByText('Simulador de Orçamento');
+    await screen.findByRole('heading', { level: 2, name: 'Simulador de Orçamento' });
 
     // Select Cuia Porongo Premium (cost 65.000) and test 60% profit
     const select = screen.getByLabelText('Produto do estoque');
@@ -187,18 +194,21 @@ describe('MateGestão End-to-End UI Flows', () => {
     expect(await screen.findByText('Itens do Orçamento (1)')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Copiar WhatsApp' }));
 
-    // Send quote to Crédito
+    // Send quote to Venda Avulsa -> Prestação / Crédito
     await user.click(screen.getByRole('button', { name: /Parcelar no Crédito/i }));
-    await screen.findByText('Novo Crédito / Parcelamento');
+    await screen.findByText('Dados do Cliente & Prestação');
 
     await user.type(screen.getByLabelText('Nome do cliente'), 'Ana Cliente');
+    await user.type(screen.getByLabelText(/Entrega \/ Entrada/i), '5000');
+    await user.click(screen.getByRole('button', { name: '2x' }));
     await user.clear(screen.getByLabelText('1º Vencimento'));
     await user.type(screen.getByLabelText('1º Vencimento'), getLocalTodayIso());
 
-    await user.click(screen.getByRole('button', { name: /Salvar Parcelamento/i }));
-    await screen.findByText(/Parcelamento salvo/i);
+    await user.click(screen.getByRole('button', { name: /Salvar Venda Parcelada/i }));
+    await screen.findByText(/Parcelamento salvo com alertas de vencimento/i);
 
-    // Filter alerts and expand card
+    // Open Prestações sub-tab inside Vendas
+    await user.click(screen.getByRole('button', { name: /Prestações/i }));
     await user.click(screen.getByRole('button', { name: 'Em alerta' }));
     await user.click(screen.getByRole('button', { name: 'Em aberto' }));
 
@@ -206,5 +216,46 @@ describe('MateGestão End-to-End UI Flows', () => {
     const receiveButtons = await screen.findAllByRole('button', { name: 'Receber' });
     await user.click(receiveButtons[0]);
     await screen.findByText(/Parcela recebida e lançada no Caixa/i);
+
+    // Expand Ana Cliente card in Parcelamentos list
+    const anaCardBtns = screen.getAllByRole('button', { name: /Ana Cliente/i });
+    await user.click(anaCardBtns[anaCardBtns.length - 1]);
+    await screen.findByText('Parcela 1/2');
+
+    // Create a manual credit account via Crédito Manual form
+    await user.click(screen.getByRole('button', { name: /Crédito Manual/i }));
+    await screen.findByText('Novo Crédito / Parcelamento');
+    await user.type(screen.getByLabelText('Nome do cliente'), 'Bruno Manual');
+    await user.type(screen.getByLabelText(/Valor Total/i), '200000');
+    await user.type(screen.getByLabelText(/Entrada/i), '50000');
+    await user.click(screen.getByRole('button', { name: /Salvar Parcelamento/i }));
+    expect(await screen.findByText('Bruno Manual')).toBeInTheDocument();
+  });
+
+  test('edits a purchase order in Compras history and updates product in Estoque', async () => {
+    const user = userEvent.setup();
+    render(<App repository={repo} />);
+
+    await user.click(await screen.findByRole('button', { name: /Entrar Usuário 1/i }));
+    await screen.findByText('Novo Pedido de Compra');
+
+    // Expand first purchase order in history (seed order)
+    await screen.findByText(/Histórico de Compras/i);
+    const historyCards = screen.getAllByRole('button', { name: /R\$/i });
+    await user.click(historyCards[0]);
+
+    await user.click(await screen.findByRole('button', { name: /Editar pedido/i }));
+    await screen.findByRole('heading', { level: 2, name: 'Editar Pedido de Compra' });
+
+    const nameInput = screen.getByLabelText('Nome do item 1');
+    await user.clear(nameInput);
+    await user.type(nameInput, 'Erva Mate Editada');
+
+    await user.click(screen.getByRole('button', { name: /Salvar Alterações do Pedido/i }));
+    await screen.findByText(/Pedido de compra atualizado/i);
+
+    const nav = screen.getByRole('navigation', { name: /Navegação principal/i });
+    await user.click(within(nav).getByRole('button', { name: 'Estoque' }));
+    expect(await screen.findByText('Erva Mate Editada')).toBeInTheDocument();
   });
 });

@@ -2,9 +2,11 @@ import {
   ArrowRight,
   Globe,
   Loader2,
+  Pencil,
   Plus,
   ShoppingBag,
   Trash2,
+  X,
 } from 'lucide-react';
 import { useMemo, useState, type FormEvent } from 'react';
 import { useApp } from '../../context/AppContext';
@@ -18,12 +20,36 @@ import {
   parseIntegerInput,
 } from '../../domain/pricing';
 import { fetchBrlToPygRate } from '../../services/exchangeRate';
-import type { PurchaseItemDraft } from '../../types/domain';
+import type { PurchaseOrder } from '../../types/domain';
 import { ProductCombobox } from './ProductCombobox';
 import { PurchaseHistoryCard } from './PurchaseHistoryCard';
 
+interface EditablePurchaseDraft {
+  id: string;
+  productName: string;
+  qtyRaw: string;
+  priceRaw: string;
+}
+
+function formatDatePt(iso: string): string {
+  const [y, m, d] = iso.split('-');
+  if (!y || !m || !d) return iso;
+  return `${d}/${m}/${y}`;
+}
+
 export function ComprasTab() {
-  const { products, purchaseOrders, settings, submitPurchaseOrder, showToast } = useApp();
+  const {
+    products,
+    purchaseOrders,
+    cashMovements,
+    settings,
+    submitPurchaseOrder,
+    editPurchaseOrder,
+    showToast,
+  } = useApp();
+
+  const [editingOrderId, setEditingOrderId] = useState<string | null>(null);
+  const [editingOriginalDate, setEditingOriginalDate] = useState<string>('');
 
   const [purchaseDate, setPurchaseDate] = useState(getLocalTodayIso);
   const [exchangeRateRaw, setExchangeRateRaw] = useState('1400');
@@ -37,15 +63,26 @@ export function ComprasTab() {
   const [itemName, setItemName] = useState('');
   const [itemQtyRaw, setItemQtyRaw] = useState('1');
   const [itemPriceRaw, setItemPriceRaw] = useState('');
-  const [draftItems, setDraftItems] = useState<PurchaseItemDraft[]>([]);
+  const [draftItems, setDraftItems] = useState<EditablePurchaseDraft[]>([]);
   const [submitting, setSubmitting] = useState(false);
 
   const exchangeRate = parseDecimalInput(exchangeRateRaw);
   const freightBrl = parseDecimalInput(freightRaw);
 
+  const parsedDraftItems = useMemo(
+    () =>
+      draftItems.map((item) => ({
+        id: item.id,
+        productName: item.productName,
+        quantity: Math.max(1, parseIntegerInput(item.qtyRaw)),
+        unitPriceBrl: Math.max(0, parseDecimalInput(item.priceRaw)),
+      })),
+    [draftItems]
+  );
+
   const allocation = useMemo(
-    () => calculatePurchaseAllocation(draftItems, freightBrl, exchangeRate, settings),
-    [draftItems, freightBrl, exchangeRate, settings]
+    () => calculatePurchaseAllocation(parsedDraftItems, freightBrl, exchangeRate, settings),
+    [parsedDraftItems, freightBrl, exchangeRate, settings]
   );
 
   const existingNormalizedSet = useMemo(
@@ -53,12 +90,56 @@ export function ComprasTab() {
     [products]
   );
 
+  function resetForm() {
+    setEditingOrderId(null);
+    setEditingOriginalDate('');
+    setPurchaseDate(getLocalTodayIso());
+    setFreightRaw('0');
+    setNotes('');
+    setDeductFromCash(true);
+    setDraftItems([]);
+    setItemName('');
+    setItemQtyRaw('1');
+    setItemPriceRaw('');
+  }
+
+  function handleStartEdit(order: PurchaseOrder) {
+    const hasCashDeduction = cashMovements.some((m) => m.purchaseOrderId === order.id);
+
+    setEditingOrderId(order.id);
+    setEditingOriginalDate(order.purchaseDate);
+    setPurchaseDate(order.purchaseDate);
+    setExchangeRateRaw(String(order.exchangeRate));
+    setFreightRaw(String(order.freightBrl));
+    setNotes(order.notes ?? '');
+    setDeductFromCash(hasCashDeduction || cashMovements.length === 0);
+    setRateInfo(null);
+    setDraftItems(
+      order.items.map((item) => ({
+        id: item.id,
+        productName: item.productName,
+        qtyRaw: String(item.quantity),
+        priceRaw: String(item.unitPriceBrl),
+      }))
+    );
+
+    if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
+      try {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      } catch {
+        // Ignore in jsdom
+      }
+    }
+  }
+
   async function handleSuggestRate() {
     setFetchingRate(true);
     try {
       const quote = await fetchBrlToPygRate();
       setExchangeRateRaw(String(quote.rate));
-      setRateInfo(`Cotação atual (${quote.source}): 1 R$ = ${quote.rate.toLocaleString('pt-BR')} Gs.`);
+      setRateInfo(
+        `Cotação atual (${quote.source}): 1 R$ = ${quote.rate.toLocaleString('pt-BR')} Gs.`
+      );
       showToast(`Cotação sugerida: ${quote.rate.toLocaleString('pt-BR')} Gs.`, 'info');
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Erro ao consultar câmbio.';
@@ -86,17 +167,27 @@ export function ComprasTab() {
       return;
     }
 
-    const newDraft: PurchaseItemDraft = {
+    const newDraft: EditablePurchaseDraft = {
       id: `draft-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
       productName: trimmedName,
-      quantity: qty,
-      unitPriceBrl,
+      qtyRaw: String(qty),
+      priceRaw: itemPriceRaw.trim() || String(unitPriceBrl),
     };
 
     setDraftItems((prev) => [...prev, newDraft]);
     setItemName('');
     setItemQtyRaw('1');
     setItemPriceRaw('');
+  }
+
+  function handleUpdateDraftField(
+    id: string,
+    field: 'productName' | 'qtyRaw' | 'priceRaw',
+    value: string
+  ) {
+    setDraftItems((prev) =>
+      prev.map((item) => (item.id === id ? { ...item, [field]: value } : item))
+    );
   }
 
   function handleRemoveDraftItem(id: string) {
@@ -114,24 +205,38 @@ export function ComprasTab() {
       return;
     }
 
+    for (const item of draftItems) {
+      if (!item.productName.trim()) {
+        showToast('Todos os itens precisam de um nome de produto.', 'error');
+        return;
+      }
+      if (parseIntegerInput(item.qtyRaw) <= 0) {
+        showToast(`Quantidade de "${item.productName}" deve ser maior que zero.`, 'error');
+        return;
+      }
+    }
+
+    const payload = {
+      purchaseDate,
+      exchangeRate,
+      freightBrl: Math.max(0, freightBrl),
+      notes: notes.trim() || undefined,
+      deductFromCash,
+      items: draftItems.map((item) => ({
+        productName: item.productName.trim(),
+        quantity: parseIntegerInput(item.qtyRaw),
+        unitPriceBrl: Math.max(0, parseDecimalInput(item.priceRaw)),
+      })),
+    };
+
     setSubmitting(true);
     try {
-      await submitPurchaseOrder({
-        purchaseDate,
-        exchangeRate,
-        freightBrl: Math.max(0, freightBrl),
-        notes: notes.trim() || undefined,
-        deductFromCash,
-        items: draftItems.map((item) => ({
-          productName: item.productName,
-          quantity: item.quantity,
-          unitPriceBrl: item.unitPriceBrl,
-        })),
-      });
-
-      setDraftItems([]);
-      setFreightRaw('0');
-      setNotes('');
+      if (editingOrderId) {
+        await editPurchaseOrder(editingOrderId, payload);
+      } else {
+        await submitPurchaseOrder(payload);
+      }
+      resetForm();
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Erro ao salvar pedido.';
       showToast(msg, 'error');
@@ -142,20 +247,45 @@ export function ComprasTab() {
 
   return (
     <div className="space-y-4">
-      {/* Novo Pedido de Compra */}
+      {/* Novo / Editar Pedido de Compra */}
       <section className="bg-white rounded-2xl border border-stone-200/90 shadow-xs p-4 space-y-4">
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-xl bg-emerald-50 text-[#155E42] flex items-center justify-center">
-              <ShoppingBag className="w-4 h-4" />
+            <div
+              className={`w-8 h-8 rounded-xl flex items-center justify-center ${
+                editingOrderId
+                  ? 'bg-amber-100 text-amber-800'
+                  : 'bg-emerald-50 text-[#155E42]'
+              }`}
+            >
+              {editingOrderId ? (
+                <Pencil className="w-4 h-4" />
+              ) : (
+                <ShoppingBag className="w-4 h-4" />
+              )}
             </div>
             <div>
-              <h2 className="text-sm font-extrabold text-stone-900">Novo Pedido de Compra</h2>
+              <h2 className="text-sm font-extrabold text-stone-900">
+                {editingOrderId ? 'Editar Pedido de Compra' : 'Novo Pedido de Compra'}
+              </h2>
               <p className="text-[11px] text-stone-500">
-                Rateio automático do frete + conversão R$ → Gs.
+                {editingOrderId
+                  ? `Corrigindo pedido de ${formatDatePt(editingOriginalDate)}`
+                  : 'Rateio automático do frete + conversão R$ → Gs.'}
               </p>
             </div>
           </div>
+
+          {editingOrderId && (
+            <button
+              type="button"
+              onClick={resetForm}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-stone-100 hover:bg-stone-200 text-stone-700 text-[11px] font-bold"
+            >
+              <X className="w-3.5 h-3.5" />
+              <span>Cancelar</span>
+            </button>
+          )}
         </div>
 
         <form onSubmit={handleSubmitOrder} className="space-y-3.5">
@@ -289,7 +419,7 @@ export function ComprasTab() {
             </button>
           </div>
 
-          {/* Preview em tempo real dos itens rateados */}
+          {/* Itens no pedido (editáveis inline) */}
           {allocation.items.length > 0 && (
             <div className="space-y-2">
               <div className="flex items-center justify-between">
@@ -301,7 +431,8 @@ export function ComprasTab() {
                 </span>
               </div>
 
-              {allocation.items.map((item) => {
+              {allocation.items.map((item, idx) => {
+                const draft = draftItems[idx];
                 const isNew = !existingNormalizedSet.has(normalizeProductName(item.productName));
                 return (
                   <div
@@ -309,20 +440,56 @@ export function ComprasTab() {
                     className="p-3 rounded-xl border border-stone-200 bg-white space-y-2"
                   >
                     <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                          <span className="text-xs font-extrabold text-stone-900 truncate">
-                            {item.quantity}x {item.productName}
-                          </span>
+                      <div className="min-w-0 flex-1 space-y-1.5">
+                        <div className="flex items-center gap-1.5">
+                          <input
+                            type="text"
+                            aria-label={`Nome do item ${idx + 1}`}
+                            value={draft?.productName ?? item.productName}
+                            onChange={(e) =>
+                              handleUpdateDraftField(item.id, 'productName', e.target.value)
+                            }
+                            className="w-full h-8 px-2 rounded-lg border border-stone-200 bg-stone-50/70 text-xs font-extrabold text-stone-900 focus:outline-none focus:ring-2 focus:ring-[#155E42] focus:bg-white"
+                          />
                           {isNew && (
-                            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-900">
+                            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 shrink-0">
                               Novo
                             </span>
                           )}
                         </div>
-                        <p className="text-[11px] text-stone-500 tabular-nums mt-0.5">
-                          {formatBrl(item.unitPriceBrl)}/un. · {item.sharePercent.toFixed(1)}% do
-                          pedido · Frete {formatBrl(item.allocatedFreightBrl)}
+
+                        <div className="grid grid-cols-2 gap-1.5">
+                          <div className="flex items-center gap-1">
+                            <span className="text-[10px] font-semibold text-stone-500">Qtd:</span>
+                            <input
+                              type="text"
+                              inputMode="numeric"
+                              aria-label={`Quantidade do item ${idx + 1}`}
+                              value={draft?.qtyRaw ?? String(item.quantity)}
+                              onChange={(e) =>
+                                handleUpdateDraftField(item.id, 'qtyRaw', e.target.value)
+                              }
+                              className="w-full h-7 px-2 rounded-lg border border-stone-200 text-xs font-bold tabular-nums focus:outline-none focus:ring-2 focus:ring-[#155E42]"
+                            />
+                          </div>
+                          <div className="flex items-center gap-1">
+                            <span className="text-[10px] font-semibold text-stone-500">R$:</span>
+                            <input
+                              type="text"
+                              inputMode="decimal"
+                              aria-label={`Valor unitário do item ${idx + 1}`}
+                              value={draft?.priceRaw ?? String(item.unitPriceBrl)}
+                              onChange={(e) =>
+                                handleUpdateDraftField(item.id, 'priceRaw', e.target.value)
+                              }
+                              className="w-full h-7 px-2 rounded-lg border border-stone-200 text-xs font-bold tabular-nums focus:outline-none focus:ring-2 focus:ring-[#155E42]"
+                            />
+                          </div>
+                        </div>
+
+                        <p className="text-[10.5px] text-stone-500 tabular-nums">
+                          {item.sharePercent.toFixed(1)}% do pedido · Frete{' '}
+                          {formatBrl(item.allocatedFreightBrl)}
                         </p>
                       </div>
 
@@ -411,7 +578,13 @@ export function ComprasTab() {
             disabled={submitting || draftItems.length === 0}
             className="w-full h-12 rounded-xl bg-[#155E42] hover:bg-[#0F4C35] active:scale-[0.99] text-white font-bold text-sm flex items-center justify-center gap-2 transition-all disabled:opacity-45 shadow-sm"
           >
-            <span>{submitting ? 'Registrando...' : 'Registrar Compra e Dar Entrada'}</span>
+            <span>
+              {submitting
+                ? 'Salvando...'
+                : editingOrderId
+                  ? 'Salvar Alterações do Pedido'
+                  : 'Registrar Compra e Dar Entrada'}
+            </span>
             <ArrowRight className="w-4 h-4" />
           </button>
         </form>
@@ -432,7 +605,12 @@ export function ComprasTab() {
         ) : (
           <div className="space-y-2.5">
             {purchaseOrders.map((order) => (
-              <PurchaseHistoryCard key={order.id} order={order} settings={settings} />
+              <PurchaseHistoryCard
+                key={order.id}
+                order={order}
+                settings={settings}
+                onEdit={handleStartEdit}
+              />
             ))}
           </div>
         )}

@@ -8,8 +8,9 @@ import {
   Ticket,
   Trash2,
 } from 'lucide-react';
-import { useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useApp } from '../../context/AppContext';
+import { addDaysIso, generateInstallmentSchedule } from '../../domain/credit';
 import {
   calculateProductPricing,
   calculateRaffleSummary,
@@ -22,7 +23,9 @@ import {
   parseIntegerInput,
 } from '../../domain/pricing';
 import { fetchBrlToPygRate } from '../../services/exchangeRate';
-import type { RaffleInputMode, SaleType } from '../../types/domain';
+import type { CashCurrency, RaffleInputMode, SaleType } from '../../types/domain';
+import type { QuotePrefillPayload } from '../orcamento/OrcamentoView';
+import { InstallmentSection } from './InstallmentSection';
 
 interface DraftSaleLine {
   id: string;
@@ -32,32 +35,54 @@ interface DraftSaleLine {
 }
 
 type SinglePaymentCurrency = 'PYG' | 'BRL' | 'MIXED';
+type PaymentTerm = 'cash' | 'credit';
 
 interface SaleFormProps {
   onComplete: () => void;
+  creditPrefill?: QuotePrefillPayload | null;
+  onConsumeCreditPrefill?: () => void;
 }
 
-export function SaleForm({ onComplete }: SaleFormProps) {
-  const { products, settings, submitSale, showToast } = useApp();
+export function SaleForm({
+  onComplete,
+  creditPrefill,
+  onConsumeCreditPrefill,
+}: SaleFormProps) {
+  const { products, settings, submitSale, submitCreditAccount, showToast } = useApp();
 
   const availableProducts = useMemo(
     () => products.filter((p) => p.stockQty > 0),
     [products]
   );
 
+  const today = getLocalTodayIso();
+
   const [saleType, setSaleType] = useState<SaleType>('single');
-  const [saleDate, setSaleDate] = useState(getLocalTodayIso);
+  const [paymentTerm, setPaymentTerm] = useState<PaymentTerm>('cash');
+  const [saleDate, setSaleDate] = useState(today);
   const [title, setTitle] = useState('');
 
   // Cotação para vendas / kits em R$
   const [exchangeRateRaw, setExchangeRateRaw] = useState('1400');
   const [fetchingRate, setFetchingRate] = useState(false);
 
-  // Venda Avulsa payment currency
+  // Venda Avulsa À Vista payment currency
   const [singleCurrency, setSingleCurrency] = useState<SinglePaymentCurrency>('PYG');
   const [singleBrlOverrideRaw, setSingleBrlOverrideRaw] = useState('');
   const [singleMixedPygRaw, setSingleMixedPygRaw] = useState('');
   const [singleMixedBrlRaw, setSingleMixedBrlRaw] = useState('');
+
+  // Venda Avulsa Prestação / Crédito state
+  const [creditCustomerName, setCreditCustomerName] = useState('');
+  const [creditCustomerPhone, setCreditCustomerPhone] = useState('');
+  const [creditCurrency, setCreditCurrency] = useState<CashCurrency>('PYG');
+  const [creditTotalOverrideRaw, setCreditTotalOverrideRaw] = useState('');
+  const [creditDownPaymentRaw, setCreditDownPaymentRaw] = useState('0');
+  const [creditCountRaw, setCreditCountRaw] = useState('2');
+  const [creditFirstDueDate, setCreditFirstDueDate] = useState(() => addDaysIso(today, 30));
+  const [creditIntervalDaysRaw, setCreditIntervalDaysRaw] = useState('30');
+  const [creditAlertDaysRaw, setCreditAlertDaysRaw] = useState('3');
+  const [creditDeductStock, setCreditDeductStock] = useState(true);
 
   // Kit/Tapadita revenue mode (suporte R$ + Gs.)
   const [raffleInputMode, setRaffleInputMode] = useState<RaffleInputMode>('numbers');
@@ -81,6 +106,37 @@ export function SaleForm({ onComplete }: SaleFormProps) {
     () => new Map(products.map((p) => [p.id, p])),
     [products]
   );
+
+  // Apply quote handoff from Orçamento -> Parcelar no Crédito
+  useEffect(() => {
+    if (!creditPrefill) return;
+    setSaleType('single');
+    setPaymentTerm('credit');
+    setTitle(creditPrefill.description);
+    setCreditCurrency('PYG');
+    setCreditTotalOverrideRaw(String(creditPrefill.totalAmountPyg));
+    if (creditPrefill.exchangeRate && creditPrefill.exchangeRate > 0) {
+      setExchangeRateRaw(String(creditPrefill.exchangeRate));
+    }
+
+    const mappedLines: DraftSaleLine[] = creditPrefill.items
+      .map((item, idx) => {
+        const prod = productMap.get(item.productId);
+        if (!prod) return null;
+        const pricingCost = getProductPricingCost(prod, settings.costBasis ?? 'replacement');
+        const pricing = calculateProductPricing(pricingCost, settings);
+        return {
+          id: `prefill-${idx}-${Date.now()}`,
+          productId: prod.id,
+          quantity: item.quantity,
+          unitSoldPricePyg: pricing.suggestedPricePyg,
+        };
+      })
+      .filter((l): l is DraftSaleLine => l !== null);
+
+    setLines(mappedLines);
+    onConsumeCreditPrefill?.();
+  }, [creditPrefill, productMap, settings, onConsumeCreditPrefill]);
 
   const usedQtyByProduct = useMemo(() => {
     const map = new Map<string, number>();
@@ -173,7 +229,7 @@ export function SaleForm({ onComplete }: SaleFormProps) {
         const product = productMap.get(line.productId);
         if (!product) return null;
         const pricingCost = getProductPricingCost(product, settings.costBasis ?? 'replacement');
-    const pricing = calculateProductPricing(pricingCost, settings);
+        const pricing = calculateProductPricing(pricingCost, settings);
         return {
           ...line,
           product,
@@ -272,13 +328,120 @@ export function SaleForm({ onComplete }: SaleFormProps) {
     exchangeRate,
   ]);
 
+  // Installment calculations for Venda Avulsa -> Prestação
+  const suggestedCreditTotal =
+    creditCurrency === 'BRL'
+      ? exchangeRate > 0
+        ? Number((singleSummary.itemsPygTotal / exchangeRate).toFixed(2))
+        : 0
+      : singleSummary.itemsPygTotal;
+
+  const creditEffectiveTotal = creditTotalOverrideRaw.trim()
+    ? creditCurrency === 'BRL'
+      ? parseDecimalInput(creditTotalOverrideRaw)
+      : parseIntegerInput(creditTotalOverrideRaw)
+    : suggestedCreditTotal;
+
+  const creditDownPayment =
+    creditCurrency === 'BRL'
+      ? parseDecimalInput(creditDownPaymentRaw)
+      : parseIntegerInput(creditDownPaymentRaw);
+
+  const creditInstallmentsCount = Math.max(1, parseIntegerInput(creditCountRaw));
+  const creditIntervalDays = Math.max(1, parseIntegerInput(creditIntervalDaysRaw));
+  const creditAlertDays = Math.max(0, parseIntegerInput(creditAlertDaysRaw));
+
+  const creditSchedule = useMemo(() => {
+    try {
+      if (creditEffectiveTotal <= 0 || creditDownPayment >= creditEffectiveTotal) {
+        return [];
+      }
+      return generateInstallmentSchedule({
+        totalAmount: creditEffectiveTotal,
+        downPayment: creditDownPayment,
+        installmentsCount: creditInstallmentsCount,
+        firstDueDate: creditFirstDueDate,
+        intervalDays: creditIntervalDays,
+        currency: creditCurrency,
+      });
+    } catch {
+      return [];
+    }
+  }, [
+    creditEffectiveTotal,
+    creditDownPayment,
+    creditInstallmentsCount,
+    creditFirstDueDate,
+    creditIntervalDays,
+    creditCurrency,
+  ]);
+
+  const isCreditMode = saleType === 'single' && paymentTerm === 'credit';
   const activeSummary = saleType === 'raffle' ? raffleSummary : singleSummary;
   const needsManualRate =
-    (saleType === 'single' && singleCurrency !== 'PYG') ||
+    (saleType === 'single' && paymentTerm === 'cash' && singleCurrency !== 'PYG') ||
     (saleType === 'raffle' && !raffleSummary.isImpliedRate && raffleSummary.receivedBrl > 0);
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
+
+    if (isCreditMode) {
+      if (!creditCustomerName.trim()) {
+        showToast('Informe o nome do cliente para o parcelamento.', 'error');
+        return;
+      }
+      if (creditEffectiveTotal <= 0) {
+        showToast('Adicione itens ou informe o valor total do pedido.', 'error');
+        return;
+      }
+      if (creditDownPayment >= creditEffectiveTotal) {
+        showToast('A entrega deve ser menor que o valor total para parcelar o restante.', 'error');
+        return;
+      }
+
+      const autoDescription =
+        title.trim() ||
+        (enrichedLines.length > 0
+          ? enrichedLines.map((l) => `${l.quantity}x ${l.product.name}`).join(', ')
+          : `Venda ${creditInstallmentsCount}x`);
+
+      setSubmitting(true);
+      try {
+        await submitCreditAccount({
+          customerName: creditCustomerName.trim(),
+          customerPhone: creditCustomerPhone.trim() || undefined,
+          description: autoDescription,
+          saleDate,
+          currency: creditCurrency,
+          exchangeRate: creditCurrency === 'BRL' && exchangeRate > 0 ? exchangeRate : null,
+          totalAmount: creditEffectiveTotal,
+          downPayment: creditDownPayment,
+          installmentsCount: creditInstallmentsCount,
+          firstDueDate: creditFirstDueDate,
+          intervalDays: creditIntervalDays,
+          alertDaysBefore: creditAlertDays,
+          items: enrichedLines.map((l) => ({
+            productId: l.productId,
+            quantity: l.quantity,
+          })),
+          deductStock: enrichedLines.length > 0 && creditDeductStock,
+        });
+
+        setLines([]);
+        setTitle('');
+        setCreditCustomerName('');
+        setCreditCustomerPhone('');
+        setCreditTotalOverrideRaw('');
+        setCreditDownPaymentRaw('0');
+        onComplete();
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : 'Erro ao salvar prestação.', 'error');
+      } finally {
+        setSubmitting(false);
+      }
+      return;
+    }
+
     if (enrichedLines.length === 0) {
       showToast('Adicione pelo menos um item do estoque.', 'error');
       return;
@@ -389,6 +552,34 @@ export function SaleForm({ onComplete }: SaleFormProps) {
         </button>
       </div>
 
+      {/* Forma de pagamento dentro da Venda Avulsa: À vista vs Prestação / Crédito */}
+      {saleType === 'single' && (
+        <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-stone-100/80 border border-stone-200/70">
+          <button
+            type="button"
+            onClick={() => setPaymentTerm('cash')}
+            className={`h-8 rounded-lg text-[11px] font-bold transition-all ${
+              paymentTerm === 'cash'
+                ? 'bg-[#155E42] text-white shadow-xs'
+                : 'text-stone-600 hover:text-stone-900'
+            }`}
+          >
+            À vista
+          </button>
+          <button
+            type="button"
+            onClick={() => setPaymentTerm('credit')}
+            className={`h-8 rounded-lg text-[11px] font-bold transition-all ${
+              paymentTerm === 'credit'
+                ? 'bg-amber-700 text-white shadow-xs'
+                : 'text-stone-600 hover:text-stone-900'
+            }`}
+          >
+            Prestação / Crédito
+          </button>
+        </div>
+      )}
+
       {/* Data e Título */}
       <div className="grid grid-cols-5 gap-2">
         <div className="col-span-2">
@@ -406,14 +597,24 @@ export function SaleForm({ onComplete }: SaleFormProps) {
         </div>
         <div className="col-span-3">
           <label htmlFor="sale-title" className="block text-[11px] font-semibold text-stone-700 mb-1">
-            {saleType === 'raffle' ? 'Nome do Kit / Tapadita' : 'Descrição / Cliente'}
+            {saleType === 'raffle'
+              ? 'Nome do Kit / Tapadita'
+              : isCreditMode
+                ? 'Descrição do pedido (opc.)'
+                : 'Descrição / Cliente'}
           </label>
           <input
             id="sale-title"
             type="text"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
-            placeholder={saleType === 'raffle' ? 'Ex: Tapadita Kit Tereré #01' : 'Ex: Cliente balcão'}
+            placeholder={
+              saleType === 'raffle'
+                ? 'Ex: Tapadita Kit Tereré #01'
+                : isCreditMode
+                  ? 'Ex: Kit Chimarrão 2x'
+                  : 'Ex: Cliente balcão'
+            }
             className="w-full h-10 px-3 rounded-xl border border-stone-300 bg-stone-50/70 text-xs text-stone-900 focus:outline-none focus:ring-2 focus:ring-[#155E42] focus:bg-white"
           />
         </div>
@@ -422,7 +623,7 @@ export function SaleForm({ onComplete }: SaleFormProps) {
       {/* Selecionar itens do estoque */}
       <div className="p-3 rounded-xl bg-stone-50 border border-stone-200/80 space-y-2">
         <label htmlFor="sale-product-select" className="block text-xs font-bold text-stone-800">
-          {saleType === 'raffle' ? 'Montar itens do Kit / Sorteio' : 'Selecionar produto do estoque'}
+          {saleType === 'raffle' ? 'Montar itens do Kit / Sorteio' : 'Montar pedido (itens do estoque)'}
         </label>
 
         {availableProducts.length === 0 ? (
@@ -515,8 +716,47 @@ export function SaleForm({ onComplete }: SaleFormProps) {
         </div>
       )}
 
-      {/* Recebimento Venda Avulsa: Gs., R$ ou Misto + Cotação */}
-      {saleType === 'single' && enrichedLines.length > 0 && (
+      {/* Venda Avulsa -> Prestação / Crédito */}
+      {isCreditMode && (
+        <InstallmentSection
+          customerName={creditCustomerName}
+          onCustomerNameChange={setCreditCustomerName}
+          customerPhone={creditCustomerPhone}
+          onCustomerPhoneChange={setCreditCustomerPhone}
+          currency={creditCurrency}
+          onCurrencyChange={(c) => {
+            setCreditCurrency(c);
+            setCreditTotalOverrideRaw('');
+          }}
+          exchangeRateRaw={exchangeRateRaw}
+          onExchangeRateChange={setExchangeRateRaw}
+          onSuggestRate={() => void handleSuggestRate()}
+          fetchingRate={fetchingRate}
+          totalOverrideRaw={creditTotalOverrideRaw}
+          onTotalOverrideChange={setCreditTotalOverrideRaw}
+          suggestedTotalLabel={
+            suggestedCreditTotal > 0 ? String(suggestedCreditTotal) : '0'
+          }
+          downPaymentRaw={creditDownPaymentRaw}
+          onDownPaymentChange={setCreditDownPaymentRaw}
+          installmentsCountRaw={creditCountRaw}
+          onInstallmentsCountChange={setCreditCountRaw}
+          firstDueDate={creditFirstDueDate}
+          onFirstDueDateChange={setCreditFirstDueDate}
+          intervalDaysRaw={creditIntervalDaysRaw}
+          onIntervalDaysChange={setCreditIntervalDaysRaw}
+          alertDaysRaw={creditAlertDaysRaw}
+          onAlertDaysChange={setCreditAlertDaysRaw}
+          deductStock={creditDeductStock}
+          onDeductStockChange={setCreditDeductStock}
+          effectiveTotal={creditEffectiveTotal}
+          downPayment={creditDownPayment}
+          schedule={creditSchedule}
+        />
+      )}
+
+      {/* Recebimento Venda Avulsa À Vista: Gs., R$ ou Misto + Cotação */}
+      {saleType === 'single' && paymentTerm === 'cash' && enrichedLines.length > 0 && (
         <div className="p-3 rounded-xl bg-emerald-50/60 border border-emerald-200/80 space-y-2.5">
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-extrabold text-emerald-950">Moeda do Recebimento</span>
@@ -659,7 +899,6 @@ export function SaleForm({ onComplete }: SaleFormProps) {
             </div>
           </div>
 
-          {/* Custo somado vs Valor de referência se vendido avulso */}
           <div className="grid grid-cols-2 gap-2">
             <div className="p-2.5 rounded-xl bg-white border border-amber-200/70">
               <span className="block text-[10px] font-semibold text-stone-500">
@@ -679,7 +918,6 @@ export function SaleForm({ onComplete }: SaleFormProps) {
             </div>
           </div>
 
-          {/* Modo Por Números (Gs. + R$) vs Valor Direto (Gs. + R$) */}
           <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-amber-100/70">
             <button
               type="button"
@@ -707,7 +945,6 @@ export function SaleForm({ onComplete }: SaleFormProps) {
 
           {raffleInputMode === 'numbers' ? (
             <div className="space-y-2.5">
-              {/* Bloco Números em Guarani */}
               <div className="p-2.5 rounded-xl bg-white border border-amber-200/80 space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="text-[11px] font-extrabold text-stone-800">
@@ -753,7 +990,6 @@ export function SaleForm({ onComplete }: SaleFormProps) {
                 </div>
               </div>
 
-              {/* Bloco Números em Real */}
               <div className="p-2.5 rounded-xl bg-white border border-amber-200/80 space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="text-[11px] font-extrabold text-stone-800">
@@ -799,7 +1035,6 @@ export function SaleForm({ onComplete }: SaleFormProps) {
                 </div>
               </div>
 
-              {/* Cotação automática (Preço Gs ÷ Preço R$) ou manual */}
               {raffleSummary.isImpliedRate ? (
                 <div className="p-2.5 rounded-xl bg-amber-100/80 border border-amber-300/70 flex items-center justify-between gap-2 text-[11px]">
                   <span className="font-bold text-amber-950">
@@ -920,8 +1155,8 @@ export function SaleForm({ onComplete }: SaleFormProps) {
         </div>
       )}
 
-      {/* Resumo Financeiro da Operação */}
-      {enrichedLines.length > 0 && (
+      {/* Resumo Financeiro da Operação (À Vista ou Sorteio) */}
+      {!isCreditMode && enrichedLines.length > 0 && (
         <div className="p-3 rounded-xl bg-stone-900 text-white space-y-2">
           <div className="grid grid-cols-3 gap-2 text-center">
             <div>
@@ -963,15 +1198,24 @@ export function SaleForm({ onComplete }: SaleFormProps) {
 
       <button
         type="submit"
-        disabled={submitting || enrichedLines.length === 0}
-        className="w-full h-12 rounded-xl bg-[#155E42] hover:bg-[#0F4C35] active:scale-[0.99] text-white font-bold text-sm flex items-center justify-center gap-2 transition-all disabled:opacity-45 shadow-sm"
+        disabled={
+          submitting ||
+          (isCreditMode ? creditSchedule.length === 0 : enrichedLines.length === 0)
+        }
+        className={`w-full h-12 rounded-xl text-white font-bold text-sm flex items-center justify-center gap-2 transition-all disabled:opacity-45 shadow-sm active:scale-[0.99] ${
+          isCreditMode
+            ? 'bg-amber-700 hover:bg-amber-800'
+            : 'bg-[#155E42] hover:bg-[#0F4C35]'
+        }`}
       >
         <span>
           {submitting
             ? 'Salvando...'
-            : saleType === 'raffle'
-              ? 'Registrar Sorteio e Baixar Estoque'
-              : 'Registrar Venda e Baixar Estoque'}
+            : isCreditMode
+              ? 'Salvar Venda Parcelada (Crédito)'
+              : saleType === 'raffle'
+                ? 'Registrar Sorteio e Baixar Estoque'
+                : 'Registrar Venda e Baixar Estoque'}
         </span>
         <ArrowRight className="w-4 h-4" />
       </button>

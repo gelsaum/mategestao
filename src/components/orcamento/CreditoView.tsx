@@ -349,7 +349,7 @@ export function CreditoView({ prefill, onConsumePrefill }: CreditoViewProps) {
           ) : (
             <>
               <Plus className="w-3.5 h-3.5" />
-              <span>Novo Crédito / 2x+</span>
+              <span>Crédito Manual</span>
             </>
           )}
         </button>

@@ -1,11 +1,17 @@
-import { ChevronDown, ChevronUp, ReceiptText } from 'lucide-react';
+import { ChevronDown, ChevronUp, Pencil, ReceiptText } from 'lucide-react';
 import { useState } from 'react';
-import { calculateProductPricing, formatBrl, formatGs } from '../../domain/pricing';
+import {
+  calculateProductPricing,
+  formatBrl,
+  formatGs,
+  getProductPricingCost,
+} from '../../domain/pricing';
 import type { AppSettings, PurchaseOrder } from '../../types/domain';
 
 interface PurchaseHistoryCardProps {
   order: PurchaseOrder;
   settings: AppSettings;
+  onEdit: (order: PurchaseOrder) => void;
 }
 
 function formatDatePt(iso: string): string {
@@ -14,7 +20,7 @@ function formatDatePt(iso: string): string {
   return `${d}/${m}/${y}`;
 }
 
-export function PurchaseHistoryCard({ order, settings }: PurchaseHistoryCardProps) {
+export function PurchaseHistoryCard({ order, settings, onEdit }: PurchaseHistoryCardProps) {
   const [expanded, setExpanded] = useState(false);
 
   return (
@@ -67,7 +73,11 @@ export function PurchaseHistoryCard({ order, settings }: PurchaseHistoryCardProp
             <p className="text-[11px] text-stone-600 italic">Obs.: {order.notes}</p>
           )}
           {order.items.map((item) => {
-            const pricing = calculateProductPricing(item.realUnitCostPyg, settings);
+            const costForPricing = getProductPricingCost(
+              { realUnitCostPyg: item.realUnitCostPyg, lastUnitCostPyg: item.realUnitCostPyg },
+              settings.costBasis ?? 'replacement'
+            );
+            const pricing = calculateProductPricing(costForPricing, settings);
             return (
               <div
                 key={item.id}
@@ -78,7 +88,7 @@ export function PurchaseHistoryCard({ order, settings }: PurchaseHistoryCardProp
                     {item.quantity}x {item.productName}
                   </span>
                   <span className="text-[10px] font-semibold text-stone-500 tabular-nums shrink-0">
-                    Rateio {item.sharePercent.toFixed(1)}% ({formatBrl(item.allocatedFreightBrl)})
+                    {formatBrl(item.unitPriceBrl)}/un. · Rateio {item.sharePercent.toFixed(1)}%
                   </span>
                 </div>
                 <div className="grid grid-cols-3 gap-1.5 text-[11px]">
@@ -104,6 +114,17 @@ export function PurchaseHistoryCard({ order, settings }: PurchaseHistoryCardProp
               </div>
             );
           })}
+
+          <div className="flex justify-end pt-1">
+            <button
+              type="button"
+              onClick={() => onEdit(order)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 text-xs font-bold transition-colors"
+            >
+              <Pencil className="w-3.5 h-3.5" />
+              <span>Editar pedido</span>
+            </button>
+          </div>
         </div>
       )}
     </div>

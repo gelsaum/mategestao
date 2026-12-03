@@ -1041,3 +1041,81 @@ begin
   where id = p_product_id;
 end;
 $$;
+
+-- RPC: Recalcular estoque, custo médio e último custo a partir do histórico de compras
+create or replace function public.recalculate_product_costs(
+  p_product_id uuid,
+  p_stock_delta integer default 0
+)
+returns void
+language plpgsql
+security invoker
+set search_path = public
+as $$
+declare
+  v_current_stock integer;
+  v_current_avg bigint;
+  v_current_last bigint;
+  v_next_stock integer;
+  v_remaining integer;
+  v_weighted_sum numeric := 0;
+  v_weighted_qty integer := 0;
+  v_last_cost bigint := null;
+  v_avg_cost bigint;
+  v_take integer;
+  v_rec record;
+begin
+  select stock_qty, real_unit_cost_pyg, last_unit_cost_pyg
+    into v_current_stock, v_current_avg, v_current_last
+    from public.products
+    where id = p_product_id
+    for update;
+
+  if v_current_stock is null then
+    raise exception 'Produto não encontrado para recálculo.';
+  end if;
+
+  v_next_stock := v_current_stock + coalesce(p_stock_delta, 0);
+  if v_next_stock < 0 then
+    raise exception 'Saldo em estoque não pode ficar negativo ao editar o pedido.';
+  end if;
+
+  v_remaining := v_next_stock;
+
+  for v_rec in
+    select pi.quantity, pi.real_unit_cost_pyg
+    from public.purchase_items pi
+    join public.purchase_orders po on po.id = pi.purchase_order_id
+    where pi.product_id = p_product_id
+    order by po.purchase_date desc, po.created_at desc, pi.created_at desc
+  loop
+    if v_last_cost is null then
+      v_last_cost := v_rec.real_unit_cost_pyg;
+    end if;
+
+    if v_remaining > 0 then
+      v_take := least(v_rec.quantity, v_remaining);
+      v_weighted_sum := v_weighted_sum + (v_take::numeric * v_rec.real_unit_cost_pyg);
+      v_weighted_qty := v_weighted_qty + v_take;
+      v_remaining := v_remaining - v_take;
+    end if;
+  end loop;
+
+  if v_last_cost is null then
+    v_last_cost := v_current_last;
+  end if;
+
+  if v_weighted_qty > 0 then
+    v_avg_cost := round(v_weighted_sum / v_weighted_qty)::bigint;
+  else
+    v_avg_cost := coalesce(v_last_cost, v_current_avg, 0);
+  end if;
+
+  update public.products
+  set stock_qty = v_next_stock,
+      real_unit_cost_pyg = coalesce(v_avg_cost, 0),
+      last_unit_cost_pyg = coalesce(v_last_cost, 0),
+      updated_at = now()
+  where id = p_product_id;
+end;
+$$;

@@ -6,19 +6,19 @@ Web App PWA mobile-first (`max-width: 440px` centralizado no desktop e tela chei
 
 - **Compras (R$ → Gs.)**:
   - Data do pedido, cotação do Real travada por pedido com botão **Sugerir cotação atual** (`Open ExchangeRate-API` com fallback para `Fawaz Currency API` e `AwesomeAPI`) e frete total em `R$`.
-  - Autocadastro de produtos, rateio proporcional do frete, custo médio ponderado no estoque e opção de descontar o pedido do **Caixa em R$**.
+  - Autocadastro de produtos, rateio proporcional do frete, custo médio ponderado e último custo de reposição no estoque, edição de pedidos no histórico e opção de descontar do **Caixa em R$**.
 - **Estoque**:
-  - Busca rápida, filtros (`Todos`, `Com saldo`, `Zerados`), saldo atual, **Custo Real (Gs.)**, **Preço Sugerido** em destaque e **Lucro Unitário**.
-- **Vendas e Sorteios**:
+  - Busca rápida, filtros (`Todos`, `Com saldo`, `Zerados`), saldo atual, **Custo Médio Real (Gs.)**, **Último Custo**, **Preço Sugerido** em destaque e **Lucro Unitário**.
+- **Vendas, Sorteios e Prestações**:
   - **Filtro de Período do Lucro**: abre automaticamente do início do mês atual até hoje (`sysdate`), com atalhos (`Mês`, `7d`, `30d`, `Tudo`) e datas personalizadas.
-  - **Venda Avulsa** com recebimento em **Gs.**, **R$** ou **Misto (Gs. + R$)** usando cotação configurável.
+  - **Venda Avulsa (`À vista` ou `Prestação / Crédito`)**: no modo à vista recebe em **Gs.**, **R$** ou **Misto (Gs. + R$)**; no modo prestação informa o cliente, a **Entrega / Entrada** opcional e em **quantas parcelas (`Nx`)** vai dividir o restante com alertas de vencimento.
+  - **Prestações**: acompanhamento de parcelas em aberto, vencidas ou próximas do vencimento, botão rápido **Receber** com entrada automática no Caixa e cobrança via WhatsApp.
   - **Kit / Sorteio (Tapadita)**: agrupa múltiplos itens do estoque, suporta números vendidos parte em **Gs.** e parte em **R$** (calculando e salvando automaticamente a cotação implícita `Valor Gs. ÷ Valor R$`), ou entrada direta, com baixa individual no estoque e crédito automático no Caixa.
 - **Caixa (R$ & Gs.)**:
   - Saldos separados de **Caixa em Real (R$)** e **Caixa Guarani (Gs.)** atualizados por vendas, compras, parcelas recebidas, aportes/retiradas manuais e conversões.
   - **Converter Câmbio** (`Gs. → R$` para pedidos ou `R$ → Gs.`): registra o valor retirado e o valor que entrou, salvando a cotação efetiva no extrato.
-- **Orçamento & Crédito**:
-  - **Orçamento**: selecione um ou mais produtos do estoque, ajuste o `% de lucro` (Markup ou Margem) para simular o preço sugerido em `Gs.` e `R$`, copie para o WhatsApp ou envie direto para parcelamento.
-  - **Crédito / Parcelamento**: registre vendas em `2x+` (com entrada opcional, moeda `Gs.` ou `R$`, intervalo e dias de aviso prévio), receba parcelas com entrada automática no Caixa e visualize alertas de vencimentos próximos ou vencidos no topo do app.
+- **Orçamento**:
+  - Selecione um ou mais produtos do estoque, ajuste o `% de lucro` (Markup ou Margem) usando o **Último Custo** ou o **Custo Médio Real** para simular o preço sugerido em `Gs.` e `R$`, copie para o WhatsApp ou envie direto para a **Venda Avulsa (Prestação)**.
 - **Config**:
   - Configuração global de `% de ganho padrão geral`, tipo de cálculo (**Markup sobre custo** ou **Margem sobre venda**) e regra de arredondamento (`Gs. 5.000`, `Gs. 1.000` ou `Exato`).
 

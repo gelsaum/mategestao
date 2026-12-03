@@ -1,5 +1,9 @@
 import type { SupabaseClient, User } from '@supabase/supabase-js';
-import { DEFAULT_APP_SETTINGS } from '../domain/pricing';
+import {
+  calculatePurchaseAllocation,
+  DEFAULT_APP_SETTINGS,
+  normalizeProductName,
+} from '../domain/pricing';
 import type {
   AppDataBundle,
   AppSettings,
@@ -242,7 +246,9 @@ export class SupabaseRepository implements DataRepository {
           roundingStep: ([1, 1000, 5000].includes(Number(rawSettings.rounding_step))
             ? Number(rawSettings.rounding_step)
             : 5000) as RoundingStep,
-          costBasis: (rawSettings.cost_basis === 'average' ? 'average' : 'replacement') as PricingCostBasis,
+          costBasis: (rawSettings.cost_basis === 'average'
+            ? 'average'
+            : 'replacement') as PricingCostBasis,
           updatedAt: rawSettings.updated_at,
         }
       : { ...DEFAULT_APP_SETTINGS };
@@ -421,6 +427,284 @@ export class SupabaseRepository implements DataRepository {
 
     if (error) {
       throw new Error(error.message);
+    }
+  }
+
+  async updatePurchaseOrder(orderId: string, input: CreatePurchaseOrderInput): Promise<void> {
+    if (input.exchangeRate <= 0) {
+      throw new Error('Cotação do Real deve ser maior que zero.');
+    }
+    if (input.freightBrl < 0) {
+      throw new Error('Frete não pode ser negativo.');
+    }
+    if (input.items.length === 0) {
+      throw new Error('Adicione ao menos um item ao pedido.');
+    }
+
+    const [{ data: oldItemsRaw, error: oldErr }, { data: allProductsRaw, error: prodErr }] =
+      await Promise.all([
+        this.client
+          .from('purchase_items')
+          .select('id, product_id, product_name, quantity')
+          .eq('purchase_order_id', orderId),
+        this.client.from('products').select('id, name, normalized_name, stock_qty'),
+      ]);
+
+    if (oldErr) throw new Error(oldErr.message);
+    if (prodErr) throw new Error(prodErr.message);
+
+    const oldItems = (oldItemsRaw ?? []) as Array<{
+      id: string;
+      product_id: string;
+      product_name: string;
+      quantity: number;
+    }>;
+
+    const productsById = new Map<
+      string,
+      { id: string; name: string; normalizedName: string; stockQty: number }
+    >();
+    const productsByNorm = new Map<
+      string,
+      { id: string; name: string; normalizedName: string; stockQty: number }
+    >();
+    for (const row of (allProductsRaw ?? []) as Array<{
+      id: string;
+      name: string;
+      normalized_name: string;
+      stock_qty: number;
+    }>) {
+      const mapped = {
+        id: row.id,
+        name: row.name,
+        normalizedName: row.normalized_name,
+        stockQty: Number(row.stock_qty),
+      };
+      productsById.set(mapped.id, mapped);
+      productsByNorm.set(mapped.normalizedName, mapped);
+    }
+
+    const allocation = calculatePurchaseAllocation(
+      input.items.map((item, idx) => ({
+        id: `draft-${idx}`,
+        productName: item.productName.trim(),
+        quantity: item.quantity,
+        unitPriceBrl: item.unitPriceBrl,
+      })),
+      input.freightBrl,
+      input.exchangeRate,
+      DEFAULT_APP_SETTINGS
+    );
+
+    // Rename unreferenced old product in-place when user fixed a typo
+    const newNormNames = new Set(allocation.items.map((i) => normalizeProductName(i.productName)));
+    for (let idx = 0; idx < allocation.items.length; idx++) {
+      const newItem = allocation.items[idx];
+      const newNorm = normalizeProductName(newItem.productName);
+      if (productsByNorm.has(newNorm)) continue;
+
+      const candidateOld = oldItems[idx];
+      if (!candidateOld) continue;
+      const oldProd = productsById.get(candidateOld.product_id);
+      if (!oldProd || newNormNames.has(oldProd.normalizedName)) continue;
+
+      const [{ count: otherPurchases }, { count: relatedSales }] = await Promise.all([
+        this.client
+          .from('purchase_items')
+          .select('id', { count: 'exact', head: true })
+          .eq('product_id', oldProd.id)
+          .neq('purchase_order_id', orderId),
+        this.client
+          .from('sale_items')
+          .select('id', { count: 'exact', head: true })
+          .eq('product_id', oldProd.id),
+      ]);
+
+      if ((otherPurchases ?? 0) === 0 && (relatedSales ?? 0) === 0) {
+        const cleanNewName = newItem.productName.trim();
+        const { error: renameErr } = await this.client
+          .from('products')
+          .update({ name: cleanNewName, updated_at: new Date().toISOString() })
+          .eq('id', oldProd.id);
+        if (renameErr) throw new Error(renameErr.message);
+
+        productsByNorm.delete(oldProd.normalizedName);
+        const updatedProd = { ...oldProd, name: cleanNewName, normalizedName: newNorm };
+        productsById.set(oldProd.id, updatedProd);
+        productsByNorm.set(newNorm, updatedProd);
+      }
+    }
+
+    const resolvedNewItems: Array<{
+      productId: string;
+      productName: string;
+      quantity: number;
+      unitPriceBrl: number;
+      sharePercent: number;
+      allocatedFreightBrl: number;
+      realUnitCostPyg: number;
+    }> = [];
+
+    for (const calcItem of allocation.items) {
+      const cleanName = calcItem.productName.trim();
+      const normName = normalizeProductName(cleanName);
+      let prod = productsByNorm.get(normName);
+
+      if (!prod) {
+        const { data: created, error: createErr } = await this.client
+          .from('products')
+          .insert({
+            name: cleanName,
+            stock_qty: 0,
+            real_unit_cost_pyg: calcItem.realUnitCostPyg,
+            last_unit_cost_pyg: calcItem.realUnitCostPyg,
+          })
+          .select('id, name, normalized_name, stock_qty')
+          .single();
+        if (createErr) throw new Error(createErr.message);
+        const row = created as {
+          id: string;
+          name: string;
+          normalized_name: string;
+          stock_qty: number;
+        };
+        prod = {
+          id: row.id,
+          name: row.name,
+          normalizedName: row.normalized_name,
+          stockQty: Number(row.stock_qty),
+        };
+        productsById.set(prod.id, prod);
+        productsByNorm.set(prod.normalizedName, prod);
+      }
+
+      resolvedNewItems.push({
+        productId: prod.id,
+        productName: cleanName,
+        quantity: calcItem.quantity,
+        unitPriceBrl: calcItem.unitPriceBrl,
+        sharePercent: calcItem.sharePercent,
+        allocatedFreightBrl: calcItem.allocatedFreightBrl,
+        realUnitCostPyg: calcItem.realUnitCostPyg,
+      });
+    }
+
+    const oldQtyByProd = new Map<string, number>();
+    for (const item of oldItems) {
+      oldQtyByProd.set(item.product_id, (oldQtyByProd.get(item.product_id) ?? 0) + item.quantity);
+    }
+    const newQtyByProd = new Map<string, number>();
+    for (const item of resolvedNewItems) {
+      newQtyByProd.set(item.productId, (newQtyByProd.get(item.productId) ?? 0) + item.quantity);
+    }
+
+    const affectedIds = new Set<string>([...oldQtyByProd.keys(), ...newQtyByProd.keys()]);
+    for (const prodId of affectedIds) {
+      const prod = productsById.get(prodId);
+      if (!prod) continue;
+      const delta = (newQtyByProd.get(prodId) ?? 0) - (oldQtyByProd.get(prodId) ?? 0);
+      if (prod.stockQty + delta < 0) {
+        throw new Error(
+          `Não é possível reduzir "${prod.name}" abaixo de ${Math.abs(delta)} un. pois parte já foi vendida.`
+        );
+      }
+    }
+
+    const { error: orderUpdateErr } = await this.client
+      .from('purchase_orders')
+      .update({
+        purchase_date: input.purchaseDate,
+        exchange_rate: input.exchangeRate,
+        freight_brl: input.freightBrl,
+        merchandise_total_brl: allocation.merchandiseTotalBrl,
+        total_cost_pyg: allocation.totalCostPyg,
+        notes: input.notes?.trim() || null,
+      })
+      .eq('id', orderId);
+    if (orderUpdateErr) throw new Error(orderUpdateErr.message);
+
+    const { error: delItemsErr } = await this.client
+      .from('purchase_items')
+      .delete()
+      .eq('purchase_order_id', orderId);
+    if (delItemsErr) throw new Error(delItemsErr.message);
+
+    const { error: insItemsErr } = await this.client.from('purchase_items').insert(
+      resolvedNewItems.map((item) => ({
+        purchase_order_id: orderId,
+        product_id: item.productId,
+        product_name: item.productName,
+        quantity: item.quantity,
+        unit_price_brl: item.unitPriceBrl,
+        share_percent: item.sharePercent,
+        allocated_freight_brl: item.allocatedFreightBrl,
+        real_unit_cost_pyg: item.realUnitCostPyg,
+      }))
+    );
+    if (insItemsErr) throw new Error(insItemsErr.message);
+
+    const { data: existingCash } = await this.client
+      .from('cash_movements')
+      .select('id')
+      .eq('purchase_order_id', orderId)
+      .maybeSingle();
+
+    const shouldDeduct = input.deductFromCash !== false && allocation.totalBrl > 0;
+    if (shouldDeduct) {
+      const cashPayload = {
+        movement_date: input.purchaseDate,
+        delta_brl: -allocation.totalBrl,
+        delta_pyg: 0,
+        exchange_rate: input.exchangeRate,
+        description: input.notes?.trim() || 'Compra de mercadoria (R$)',
+      };
+      if (existingCash?.id) {
+        const { error: updCashErr } = await this.client
+          .from('cash_movements')
+          .update(cashPayload)
+          .eq('id', existingCash.id);
+        if (updCashErr) throw new Error(updCashErr.message);
+      } else {
+        const { error: insCashErr } = await this.client.from('cash_movements').insert({
+          ...cashPayload,
+          movement_type: 'purchase_out',
+          purchase_order_id: orderId,
+        });
+        if (insCashErr) throw new Error(insCashErr.message);
+      }
+    } else if (existingCash?.id) {
+      const { error: delCashErr } = await this.client
+        .from('cash_movements')
+        .delete()
+        .eq('id', existingCash.id);
+      if (delCashErr) throw new Error(delCashErr.message);
+    }
+
+    for (const prodId of affectedIds) {
+      const delta = (newQtyByProd.get(prodId) ?? 0) - (oldQtyByProd.get(prodId) ?? 0);
+      const { error: recalcErr } = await this.client.rpc('recalculate_product_costs', {
+        p_product_id: prodId,
+        p_stock_delta: delta,
+      });
+      if (recalcErr) throw new Error(recalcErr.message);
+    }
+
+    for (const oldProdId of oldQtyByProd.keys()) {
+      if (newQtyByProd.has(oldProdId)) continue;
+      const [{ count: pCount }, { count: sCount }, { data: prodRow }] = await Promise.all([
+        this.client
+          .from('purchase_items')
+          .select('id', { count: 'exact', head: true })
+          .eq('product_id', oldProdId),
+        this.client
+          .from('sale_items')
+          .select('id', { count: 'exact', head: true })
+          .eq('product_id', oldProdId),
+        this.client.from('products').select('stock_qty').eq('id', oldProdId).maybeSingle(),
+      ]);
+      if ((pCount ?? 0) === 0 && (sCount ?? 0) === 0 && (prodRow?.stock_qty ?? 0) === 0) {
+        await this.client.from('products').delete().eq('id', oldProdId);
+      }
     }
   }
 

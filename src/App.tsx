@@ -7,10 +7,10 @@ import { ConfigTab } from './components/config/ConfigTab';
 import { EstoqueTab } from './components/estoque/EstoqueTab';
 import { AppShell } from './components/layout/AppShell';
 import {
-  OrcamentoCreditoTab,
-  type OrcamentoSection,
-} from './components/orcamento/OrcamentoCreditoTab';
-import { VendasTab } from './components/vendas/VendasTab';
+  OrcamentoView,
+  type QuotePrefillPayload,
+} from './components/orcamento/OrcamentoView';
+import { VendasTab, type VendasSection } from './components/vendas/VendasTab';
 import { AppProvider, useApp } from './context/AppContext';
 import type { DataRepository } from './services/repository';
 import type { AppTab } from './types/domain';
@@ -18,7 +18,8 @@ import type { AppTab } from './types/domain';
 function AppContent() {
   const { user, authLoading } = useApp();
   const [activeTab, setActiveTab] = useState<AppTab>('compras');
-  const [orcamentoSection, setOrcamentoSection] = useState<OrcamentoSection | null>(null);
+  const [vendasSection, setVendasSection] = useState<VendasSection | null>(null);
+  const [creditPrefill, setCreditPrefill] = useState<QuotePrefillPayload | null>(null);
 
   if (authLoading) {
     return (
@@ -38,8 +39,14 @@ function AppContent() {
   }
 
   function handleOpenCreditAlerts() {
-    setOrcamentoSection('credito');
-    setActiveTab('orcamento');
+    setVendasSection('prestacoes');
+    setActiveTab('vendas');
+  }
+
+  function handleSendToCredit(payload: QuotePrefillPayload) {
+    setCreditPrefill(payload);
+    setVendasSection('vendas');
+    setActiveTab('vendas');
   }
 
   return (
@@ -50,13 +57,17 @@ function AppContent() {
     >
       {activeTab === 'compras' && <ComprasTab />}
       {activeTab === 'estoque' && <EstoqueTab />}
-      {activeTab === 'vendas' && <VendasTab />}
+      {activeTab === 'vendas' && (
+        <VendasTab
+          requestedSection={vendasSection}
+          onConsumedSectionRequest={() => setVendasSection(null)}
+          creditPrefill={creditPrefill}
+          onConsumeCreditPrefill={() => setCreditPrefill(null)}
+        />
+      )}
       {activeTab === 'caixa' && <CaixaTab />}
       {activeTab === 'orcamento' && (
-        <OrcamentoCreditoTab
-          requestedSection={orcamentoSection}
-          onConsumedSectionRequest={() => setOrcamentoSection(null)}
-        />
+        <OrcamentoView onSendToCredit={handleSendToCredit} />
       )}
       {activeTab === 'config' && <ConfigTab />}
     </AppShell>
