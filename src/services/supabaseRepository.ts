@@ -14,6 +14,7 @@ import type {
   CreateSaleInput,
   CreditAccount,
   CreditInstallmentStatus,
+  PricingCostBasis,
   PricingMode,
   Product,
   PurchaseOrder,
@@ -38,6 +39,7 @@ interface RawSettingsRow {
   profit_percent: number | string;
   pricing_mode: string;
   rounding_step: number;
+  cost_basis?: string | null;
   updated_at?: string;
 }
 
@@ -47,6 +49,7 @@ interface RawProductRow {
   normalized_name: string;
   stock_qty: number;
   real_unit_cost_pyg: number | string;
+  last_unit_cost_pyg?: number | string | null;
   created_at: string;
   updated_at: string;
 }
@@ -239,19 +242,25 @@ export class SupabaseRepository implements DataRepository {
           roundingStep: ([1, 1000, 5000].includes(Number(rawSettings.rounding_step))
             ? Number(rawSettings.rounding_step)
             : 5000) as RoundingStep,
+          costBasis: (rawSettings.cost_basis === 'average' ? 'average' : 'replacement') as PricingCostBasis,
           updatedAt: rawSettings.updated_at,
         }
       : { ...DEFAULT_APP_SETTINGS };
 
-    const products: Product[] = ((productsRes.data ?? []) as RawProductRow[]).map((row) => ({
-      id: row.id,
-      name: row.name,
-      normalizedName: row.normalized_name,
-      stockQty: Number(row.stock_qty),
-      realUnitCostPyg: Number(row.real_unit_cost_pyg),
-      createdAt: row.created_at,
-      updatedAt: row.updated_at,
-    }));
+    const products: Product[] = ((productsRes.data ?? []) as RawProductRow[]).map((row) => {
+      const avgCost = Number(row.real_unit_cost_pyg);
+      const rawLast = row.last_unit_cost_pyg != null ? Number(row.last_unit_cost_pyg) : 0;
+      return {
+        id: row.id,
+        name: row.name,
+        normalizedName: row.normalized_name,
+        stockQty: Number(row.stock_qty),
+        realUnitCostPyg: avgCost,
+        lastUnitCostPyg: rawLast > 0 ? rawLast : avgCost,
+        createdAt: row.created_at,
+        updatedAt: row.updated_at,
+      };
+    });
 
     const purchaseOrders: PurchaseOrder[] = ((ordersRes.data ?? []) as RawPurchaseOrderRow[]).map(
       (row) => ({
@@ -373,6 +382,7 @@ export class SupabaseRepository implements DataRepository {
           profit_percent: settings.profitPercent,
           pricing_mode: settings.pricingMode,
           rounding_step: settings.roundingStep,
+          cost_basis: settings.costBasis ?? 'replacement',
           updated_at: new Date().toISOString(),
           updated_by: user?.id ?? null,
         },
@@ -390,6 +400,7 @@ export class SupabaseRepository implements DataRepository {
       profitPercent: Number(row.profit_percent),
       pricingMode: (row.pricing_mode === 'margin' ? 'margin' : 'markup') as PricingMode,
       roundingStep: Number(row.rounding_step) as RoundingStep,
+      costBasis: (row.cost_basis === 'average' ? 'average' : 'replacement') as PricingCostBasis,
       updatedAt: row.updated_at,
     };
   }

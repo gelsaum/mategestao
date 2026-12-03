@@ -52,6 +52,7 @@ export function createDemoSeedData(): AppDataBundle {
       normalizedName: normalizeProductName('Cuia Porongo Premium'),
       stockQty: 5,
       realUnitCostPyg: 65000,
+      lastUnitCostPyg: 65000,
       createdAt: now,
       updatedAt: now,
     },
@@ -61,6 +62,7 @@ export function createDemoSeedData(): AppDataBundle {
       normalizedName: normalizeProductName('Bomba Inox Bojo 23cm'),
       stockQty: 6,
       realUnitCostPyg: 38000,
+      lastUnitCostPyg: 38000,
       createdAt: now,
       updatedAt: now,
     },
@@ -70,6 +72,7 @@ export function createDemoSeedData(): AppDataBundle {
       normalizedName: normalizeProductName('Garrafa Térmica Inox 1L'),
       stockQty: 3,
       realUnitCostPyg: 145000,
+      lastUnitCostPyg: 145000,
       createdAt: now,
       updatedAt: now,
     },
@@ -79,6 +82,7 @@ export function createDemoSeedData(): AppDataBundle {
       normalizedName: normalizeProductName('Erva-Mate Tereré Menta & Limão 500g'),
       stockQty: 8,
       realUnitCostPyg: 22000,
+      lastUnitCostPyg: 22000,
       createdAt: now,
       updatedAt: now,
     },
@@ -88,6 +92,7 @@ export function createDemoSeedData(): AppDataBundle {
       normalizedName: normalizeProductName('Mateira Couro Sintético'),
       stockQty: 2,
       realUnitCostPyg: 112000,
+      lastUnitCostPyg: 112000,
       createdAt: now,
       updatedAt: now,
     },
@@ -281,8 +286,14 @@ export class LocalDemoRepository implements DataRepository {
       if (raw) {
         const parsed = JSON.parse(raw) as Partial<AppDataBundle>;
         return {
-          settings: parsed.settings ?? { ...DEFAULT_APP_SETTINGS },
-          products: parsed.products ?? [],
+          settings: {
+            ...DEFAULT_APP_SETTINGS,
+            ...(parsed.settings ?? {}),
+          },
+          products: (parsed.products ?? []).map((p) => ({
+            ...p,
+            lastUnitCostPyg: p.lastUnitCostPyg > 0 ? p.lastUnitCostPyg : p.realUnitCostPyg,
+          })),
           purchaseOrders: parsed.purchaseOrders ?? [],
           sales: parsed.sales ?? [],
           cashMovements: parsed.cashMovements ?? [],
@@ -404,6 +415,7 @@ export class LocalDemoRepository implements DataRepository {
           normalizedName: normName,
           stockQty: calcItem.quantity,
           realUnitCostPyg: calcItem.realUnitCostPyg,
+          lastUnitCostPyg: calcItem.realUnitCostPyg,
           createdAt: now,
           updatedAt: now,
         };
@@ -421,6 +433,7 @@ export class LocalDemoRepository implements DataRepository {
           ...current,
           stockQty: current.stockQty + calcItem.quantity,
           realUnitCostPyg: blendedCost,
+          lastUnitCostPyg: calcItem.realUnitCostPyg,
           updatedAt: now,
         };
         nextProducts = nextProducts.map((p, i) => (i === existingIndex ? updatedProduct : p));

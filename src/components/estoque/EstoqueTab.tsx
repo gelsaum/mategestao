@@ -4,6 +4,7 @@ import { useApp } from '../../context/AppContext';
 import {
   calculateProductPricing,
   formatGs,
+  getProductPricingCost,
   normalizeProductName,
 } from '../../domain/pricing';
 
@@ -121,7 +122,12 @@ export function EstoqueTab() {
       ) : (
         <div className="space-y-2.5">
           {filteredProducts.map((product) => {
-            const pricing = calculateProductPricing(product.realUnitCostPyg, settings);
+            const costBasis = settings.costBasis ?? 'replacement';
+            const pricingCost = getProductPricingCost(product, costBasis);
+            const pricing = calculateProductPricing(pricingCost, settings);
+            const hasDifferentLastCost =
+              product.lastUnitCostPyg > 0 &&
+              product.lastUnitCostPyg !== product.realUnitCostPyg;
             const stockBadgeClass =
               product.stockQty <= 0
                 ? 'bg-red-50 text-red-700 border-red-200'
@@ -145,7 +151,7 @@ export function EstoqueTab() {
                   </span>
                 </div>
 
-                {/* Preço Sugerido em destaque + Custo Real + Lucro Unitário */}
+                {/* Preço Sugerido em destaque + Custo Médio + Lucro Unitário */}
                 <div className="flex items-end justify-between gap-3 pt-1 border-t border-stone-100">
                   <div>
                     <span className="block text-[10px] font-bold uppercase tracking-wider text-emerald-700">
@@ -158,9 +164,11 @@ export function EstoqueTab() {
 
                   <div className="flex items-center gap-3 text-right">
                     <div>
-                      <span className="block text-[10px] text-stone-500">Custo Real</span>
+                      <span className="block text-[10px] text-stone-500">
+                        {hasDifferentLastCost ? 'Custo Médio' : 'Custo Real'}
+                      </span>
                       <span className="text-xs font-bold text-stone-800 tabular-nums">
-                        {formatGs(pricing.costPyg)}
+                        {formatGs(product.realUnitCostPyg)}
                       </span>
                     </div>
                     <div>
@@ -171,6 +179,15 @@ export function EstoqueTab() {
                     </div>
                   </div>
                 </div>
+
+                {hasDifferentLastCost && (
+                  <div className="pt-1.5 border-t border-stone-100 flex items-center justify-between text-[11px] text-stone-600 tabular-nums">
+                    <span>Últ. Custo (Reposição):</span>
+                    <span className="font-bold text-stone-900">
+                      {formatGs(product.lastUnitCostPyg)}
+                    </span>
+                  </div>
+                )}
               </article>
             );
           })}

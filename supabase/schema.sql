@@ -9,12 +9,15 @@ create table if not exists public.app_settings (
   profit_percent numeric(6,2) not null default 40.00 check (profit_percent >= 0 and profit_percent < 1000),
   pricing_mode text not null default 'markup' check (pricing_mode in ('markup', 'margin')),
   rounding_step integer not null default 5000 check (rounding_step in (1, 1000, 5000)),
+  cost_basis text not null default 'replacement' check (cost_basis in ('replacement', 'average')),
   updated_at timestamptz not null default now(),
   updated_by uuid references auth.users(id)
 );
 
-insert into public.app_settings (id, profit_percent, pricing_mode, rounding_step)
-values (1, 40.00, 'markup', 5000)
+alter table public.app_settings add column if not exists cost_basis text not null default 'replacement';
+
+insert into public.app_settings (id, profit_percent, pricing_mode, rounding_step, cost_basis)
+values (1, 40.00, 'markup', 5000, 'replacement')
 on conflict (id) do nothing;
 
 -- 2. Produtos / Estoque
@@ -24,9 +27,12 @@ create table if not exists public.products (
   normalized_name text generated always as (lower(trim(name))) stored,
   stock_qty integer not null default 0 check (stock_qty >= 0),
   real_unit_cost_pyg bigint not null default 0 check (real_unit_cost_pyg >= 0),
+  last_unit_cost_pyg bigint not null default 0 check (last_unit_cost_pyg >= 0),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+
+alter table public.products add column if not exists last_unit_cost_pyg bigint not null default 0;
 
 create unique index if not exists products_normalized_name_uidx
   on public.products (normalized_name);
@@ -274,8 +280,8 @@ begin
       for update;
 
     if v_product_id is null then
-      insert into public.products (name, stock_qty, real_unit_cost_pyg)
-      values (v_product_name, v_qty, v_real_unit_cost_pyg)
+      insert into public.products (name, stock_qty, real_unit_cost_pyg, last_unit_cost_pyg)
+      values (v_product_name, v_qty, v_real_unit_cost_pyg, v_real_unit_cost_pyg)
       returning id into v_product_id;
     else
       if v_existing_stock <= 0 then
@@ -290,6 +296,7 @@ begin
       update public.products
       set stock_qty = stock_qty + v_qty,
           real_unit_cost_pyg = v_new_cost_pyg,
+          last_unit_cost_pyg = v_real_unit_cost_pyg,
           updated_at = now()
       where id = v_product_id;
     end if;

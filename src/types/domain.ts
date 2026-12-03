@@ -2,12 +2,15 @@ export type AppTab = 'compras' | 'estoque' | 'vendas' | 'caixa' | 'orcamento' | 
 
 export type PricingMode = 'markup' | 'margin';
 
+export type PricingCostBasis = 'replacement' | 'average';
+
 export type RoundingStep = 5000 | 1000 | 1;
 
 export interface AppSettings {
   profitPercent: number;
   pricingMode: PricingMode;
   roundingStep: RoundingStep;
+  costBasis?: PricingCostBasis;
   updatedAt?: string;
 }
 
@@ -17,6 +20,7 @@ export interface Product {
   normalizedName: string;
   stockQty: number;
   realUnitCostPyg: number;
+  lastUnitCostPyg: number;
   createdAt: string;
   updatedAt: string;
 }

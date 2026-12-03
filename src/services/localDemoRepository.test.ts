@@ -52,6 +52,9 @@ describe('LocalDemoRepository', () => {
     expect(cuia?.stockQty).toBe(10);
     expect(portaErva?.stockQty).toBe(2);
     expect(portaErva?.realUnitCostPyg).toBeGreaterThan(0);
+    expect(portaErva?.lastUnitCostPyg).toBe(portaErva?.realUnitCostPyg);
+    // Cuia had 5 un. at 65.000, bought 5 un. at higher cost (~77.000) -> average < lastUnitCostPyg
+    expect(cuia!.lastUnitCostPyg).toBeGreaterThan(cuia!.realUnitCostPyg);
     // 250 + 50 + 30 = 330 BRL deducted from Caixa R$
     expect(afterCash.balanceBrl).toBe(Number((beforeCash.balanceBrl - 330).toFixed(2)));
   });

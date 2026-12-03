@@ -75,7 +75,11 @@ export function OrcamentoView({ onSendToCredit }: OrcamentoViewProps) {
 
   const previewPricing = useMemo(() => {
     if (!previewProduct) return null;
-    return calculateProductPricing(previewProduct.realUnitCostPyg, localSettings);
+    const replacementCost =
+      previewProduct.lastUnitCostPyg > 0
+        ? previewProduct.lastUnitCostPyg
+        : previewProduct.realUnitCostPyg;
+    return calculateProductPricing(replacementCost, localSettings);
   }, [previewProduct, localSettings]);
 
   const enrichedLines = useMemo(() => {
@@ -83,7 +87,9 @@ export function OrcamentoView({ onSendToCredit }: OrcamentoViewProps) {
       .map((line) => {
         const product = productMap.get(line.productId);
         if (!product) return null;
-        const pricing = calculateProductPricing(product.realUnitCostPyg, localSettings);
+        const replacementCost =
+          product.lastUnitCostPyg > 0 ? product.lastUnitCostPyg : product.realUnitCostPyg;
+        const pricing = calculateProductPricing(replacementCost, localSettings);
         return {
           ...line,
           product,
@@ -264,11 +270,14 @@ export function OrcamentoView({ onSendToCredit }: OrcamentoViewProps) {
                 onChange={(e) => setSelectedProductId(e.target.value)}
                 className="col-span-8 h-10 px-2.5 rounded-xl border border-stone-300 bg-stone-50/70 text-xs font-semibold text-stone-900 focus:outline-none focus:ring-2 focus:ring-[#155E42] focus:bg-white"
               >
-                {products.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name} (Custo {formatGs(p.realUnitCostPyg)})
-                  </option>
-                ))}
+                {products.map((p) => {
+                  const repCost = p.lastUnitCostPyg > 0 ? p.lastUnitCostPyg : p.realUnitCostPyg;
+                  return (
+                    <option key={p.id} value={p.id}>
+                      {p.name} (Reposição {formatGs(repCost)})
+                    </option>
+                  );
+                })}
               </select>
 
               <input
@@ -409,7 +418,10 @@ export function OrcamentoView({ onSendToCredit }: OrcamentoViewProps) {
                 {previewProduct.name}
               </span>
               <span className="text-[10.5px] font-semibold text-emerald-800 shrink-0 tabular-nums">
-                Custo: {formatGs(previewPricing.costPyg)}
+                Últ. Custo: {formatGs(previewPricing.costPyg)}
+                {previewProduct.realUnitCostPyg !== previewPricing.costPyg
+                  ? ` (Médio: ${formatGs(previewProduct.realUnitCostPyg)})`
+                  : ''}
               </span>
             </div>
 

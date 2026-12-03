@@ -7,7 +7,7 @@ import {
   parseDecimalInput,
   parseIntegerInput,
 } from '../../domain/pricing';
-import type { PricingMode, RoundingStep } from '../../types/domain';
+import type { PricingCostBasis, PricingMode, RoundingStep } from '../../types/domain';
 
 const PERCENT_PRESETS = [30, 40, 50, 60];
 
@@ -23,6 +23,9 @@ export function ConfigTab() {
   const [profitPercentRaw, setProfitPercentRaw] = useState(String(settings.profitPercent));
   const [pricingMode, setPricingMode] = useState<PricingMode>(settings.pricingMode);
   const [roundingStep, setRoundingStep] = useState<RoundingStep>(settings.roundingStep);
+  const [costBasis, setCostBasis] = useState<PricingCostBasis>(
+    settings.costBasis ?? 'replacement'
+  );
   const [sampleCostRaw, setSampleCostRaw] = useState('47000');
   const [saving, setSaving] = useState(false);
 
@@ -30,6 +33,7 @@ export function ConfigTab() {
     setProfitPercentRaw(String(settings.profitPercent));
     setPricingMode(settings.pricingMode);
     setRoundingStep(settings.roundingStep);
+    setCostBasis(settings.costBasis ?? 'replacement');
   }, [settings]);
 
   const profitPercent = parseDecimalInput(profitPercentRaw);
@@ -65,6 +69,7 @@ export function ConfigTab() {
         profitPercent: Number(profitPercent.toFixed(2)),
         pricingMode,
         roundingStep,
+        costBasis,
       });
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Erro ao salvar configurações.';
@@ -209,6 +214,57 @@ export function ConfigTab() {
               </button>
             ))}
           </div>
+        </div>
+
+        {/* Base de custo para Preço Sugerido */}
+        <div className="space-y-2">
+          <span className="block text-xs font-bold text-stone-800">
+            Base de custo p/ Preço Sugerido
+          </span>
+          <div className="grid grid-cols-1 gap-2">
+            <button
+              type="button"
+              onClick={() => setCostBasis('replacement')}
+              className={`p-3 rounded-xl border text-left transition-all ${
+                costBasis === 'replacement'
+                  ? 'border-[#155E42] bg-emerald-50/60 ring-1 ring-[#155E42]'
+                  : 'border-stone-200 bg-white hover:bg-stone-50'
+              }`}
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-extrabold text-stone-900">
+                  Último Custo (Reposição)
+                </span>
+                {costBasis === 'replacement' && <Check className="w-4 h-4 text-[#155E42]" />}
+              </div>
+              <p className="text-[11px] text-stone-600 mt-0.5">
+                Usa o valor pago na última compra para proteger contra alta de preço/câmbio.
+              </p>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setCostBasis('average')}
+              className={`p-3 rounded-xl border text-left transition-all ${
+                costBasis === 'average'
+                  ? 'border-[#155E42] bg-emerald-50/60 ring-1 ring-[#155E42]'
+                  : 'border-stone-200 bg-white hover:bg-stone-50'
+              }`}
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-extrabold text-stone-900">
+                  Custo Médio Ponderado
+                </span>
+                {costBasis === 'average' && <Check className="w-4 h-4 text-[#155E42]" />}
+              </div>
+              <p className="text-[11px] text-stone-600 mt-0.5">
+                Usa a média ponderada do que está em estoque.
+              </p>
+            </button>
+          </div>
+          <p className="text-[10.5px] text-stone-500">
+            O Lucro Real das vendas sempre usa o Custo Médio; o Orçamento sempre parte do Último Custo.
+          </p>
         </div>
 
         <button

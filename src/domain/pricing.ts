@@ -1,6 +1,8 @@
 import type {
   AppSettings,
   CashMovement,
+  PricingCostBasis,
+  Product,
   PurchaseItemCalculated,
   PurchaseItemDraft,
   RaffleInputMode,
@@ -11,7 +13,18 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   profitPercent: 40,
   pricingMode: 'markup',
   roundingStep: 5000,
+  costBasis: 'replacement',
 };
+
+export function getProductPricingCost(
+  product: Pick<Product, 'realUnitCostPyg' | 'lastUnitCostPyg'>,
+  costBasis: PricingCostBasis = 'replacement'
+): number {
+  if (costBasis === 'replacement' && product.lastUnitCostPyg > 0) {
+    return product.lastUnitCostPyg;
+  }
+  return product.realUnitCostPyg;
+}
 
 export interface ProductPricingBreakdown {
   costPyg: number;

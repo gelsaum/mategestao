@@ -17,6 +17,7 @@ import {
   formatGs,
   formatRate,
   getLocalTodayIso,
+  getProductPricingCost,
   parseDecimalInput,
   parseIntegerInput,
 } from '../../domain/pricing';
@@ -131,7 +132,8 @@ export function SaleForm({ onComplete }: SaleFormProps) {
       return;
     }
 
-    const pricing = calculateProductPricing(product.realUnitCostPyg, settings);
+    const pricingCost = getProductPricingCost(product, settings.costBasis ?? 'replacement');
+    const pricing = calculateProductPricing(pricingCost, settings);
 
     setLines((prev) => {
       const existingIdx = prev.findIndex((l) => l.productId === product.id);
@@ -170,7 +172,8 @@ export function SaleForm({ onComplete }: SaleFormProps) {
       .map((line) => {
         const product = productMap.get(line.productId);
         if (!product) return null;
-        const pricing = calculateProductPricing(product.realUnitCostPyg, settings);
+        const pricingCost = getProductPricingCost(product, settings.costBasis ?? 'replacement');
+    const pricing = calculateProductPricing(pricingCost, settings);
         return {
           ...line,
           product,

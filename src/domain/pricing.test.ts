@@ -12,6 +12,7 @@ import {
   formatRate,
   getCurrentMonthStartIso,
   getLocalTodayIso,
+  getProductPricingCost,
   isDateInRange,
   normalizeProductName,
   parseDecimalInput,
@@ -242,5 +243,14 @@ describe('currency formatters & input parsers', () => {
     expect(parseDecimalInput('')).toBe(0);
     expect(parseIntegerInput('Gs. 150.000')).toBe(150000);
     expect(parseIntegerInput('')).toBe(0);
+  });
+
+  test('selects replacement lastUnitCostPyg or weighted average realUnitCostPyg based on costBasis', () => {
+    const product = { realUnitCostPyg: 110000, lastUnitCostPyg: 120000 };
+    expect(getProductPricingCost(product, 'replacement')).toBe(120000);
+    expect(getProductPricingCost(product, 'average')).toBe(110000);
+    expect(getProductPricingCost({ realUnitCostPyg: 90000, lastUnitCostPyg: 0 }, 'replacement')).toBe(
+      90000
+    );
   });
 });
