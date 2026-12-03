@@ -21,19 +21,22 @@ import { fetchBrlToPygRate } from '../../services/exchangeRate';
 import type { PricingMode, RoundingStep } from '../../types/domain';
 import { ProductSearchSelect } from '../common/ProductSearchSelect';
 
-const PROFIT_CHIPS = [20, 30, 40, 50, 60, 80];
+const PROFIT_CHIPS = [30, 40, 50, 60, 80, 100];
 
 export interface QuotePrefillPayload {
   description: string;
   totalAmountPyg: number;
   exchangeRate: number | null;
-  items: Array<{ productId: string; quantity: number }>;
+  items: Array<{ productId: string; quantity: number; unitPricePyg?: number }>;
 }
 
 interface QuoteLine {
   id: string;
   productId: string;
   quantity: number;
+  profitPercent: number;
+  pricingMode: PricingMode;
+  roundingStep: RoundingStep;
 }
 
 interface OrcamentoViewProps {
@@ -103,7 +106,11 @@ export function OrcamentoView({ onSendToCredit }: OrcamentoViewProps) {
         if (!product) return null;
         const replacementCost =
           product.lastUnitCostPyg > 0 ? product.lastUnitCostPyg : product.realUnitCostPyg;
-        const pricing = calculateProductPricing(replacementCost, localSettings);
+        const pricing = calculateProductPricing(replacementCost, {
+          profitPercent: line.profitPercent,
+          pricingMode: line.pricingMode,
+          roundingStep: line.roundingStep,
+        });
         return {
           ...line,
           product,
@@ -116,7 +123,7 @@ export function OrcamentoView({ onSendToCredit }: OrcamentoViewProps) {
         };
       })
       .filter((item): item is NonNullable<typeof item> => item !== null);
-  }, [quoteLines, productMap, localSettings]);
+  }, [quoteLines, productMap]);
 
   const totals = useMemo(() => {
     if (enrichedLines.length > 0) {
@@ -160,8 +167,18 @@ export function OrcamentoView({ onSendToCredit }: OrcamentoViewProps) {
       return;
     }
     const qty = Math.max(1, parseIntegerInput(qtyRaw));
+    const savedPercent = localSettings.profitPercent;
+    const savedMode = localSettings.pricingMode;
+    const savedRounding = localSettings.roundingStep;
+
     setQuoteLines((prev) => {
-      const idx = prev.findIndex((l) => l.productId === previewProduct.id);
+      const idx = prev.findIndex(
+        (l) =>
+          l.productId === previewProduct.id &&
+          l.profitPercent === savedPercent &&
+          l.pricingMode === savedMode &&
+          l.roundingStep === savedRounding
+      );
       if (idx >= 0) {
         return prev.map((l, i) => (i === idx ? { ...l, quantity: l.quantity + qty } : l));
       }
@@ -171,6 +188,9 @@ export function OrcamentoView({ onSendToCredit }: OrcamentoViewProps) {
           id: `q-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
           productId: previewProduct.id,
           quantity: qty,
+          profitPercent: savedPercent,
+          pricingMode: savedMode,
+          roundingStep: savedRounding,
         },
       ];
     });
@@ -225,12 +245,14 @@ export function OrcamentoView({ onSendToCredit }: OrcamentoViewProps) {
         ? enrichedLines.map((l) => ({
             productId: l.productId,
             quantity: l.quantity,
+            unitPricePyg: l.unitSuggestedPyg,
           }))
         : previewProduct
           ? [
               {
                 productId: previewProduct.id,
                 quantity: Math.max(1, parseIntegerInput(qtyRaw)),
+                unitPricePyg: previewPricing?.suggestedPricePyg,
               },
             ]
           : [];
@@ -276,46 +298,14 @@ export function OrcamentoView({ onSendToCredit }: OrcamentoViewProps) {
               </p>
             </>
           ) : (
-            <div className="space-y-2">
-              <ProductSearchSelect
-                id="quote-product-select"
-                label="Produto do estoque"
-                options={quoteProductOptions}
-                selectedId={activeProductId}
-                onSelect={setSelectedProductId}
-                placeholder="Buscar produto por nome, marca, tamanho ou cor..."
-              />
-
-              <div className="grid grid-cols-12 gap-2">
-                <div className="col-span-4 flex items-center gap-1.5">
-                  <label
-                    htmlFor="quote-item-qty"
-                    className="text-[11px] font-bold text-stone-600 shrink-0"
-                  >
-                    Qtd:
-                  </label>
-                  <input
-                    id="quote-item-qty"
-                    type="text"
-                    inputMode="numeric"
-                    aria-label="Quantidade no orçamento"
-                    value={qtyRaw}
-                    onChange={(e) => setQtyRaw(e.target.value)}
-                    className="w-full h-10 px-2 rounded-xl border border-stone-300 bg-white text-xs text-center font-bold tabular-nums focus:outline-none focus:ring-2 focus:ring-[#4A6128]"
-                  />
-                </div>
-
-                <button
-                  type="button"
-                  onClick={handleAddToQuote}
-                  aria-label="Adicionar ao orçamento"
-                  className="col-span-8 h-10 rounded-xl bg-stone-900 hover:bg-stone-800 text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-colors"
-                >
-                  <Plus className="w-4 h-4" />
-                  <span>Adicionar ao orçamento</span>
-                </button>
-              </div>
-            </div>
+            <ProductSearchSelect
+              id="quote-product-select"
+              label="Produto do estoque"
+              options={quoteProductOptions}
+              selectedId={activeProductId}
+              onSelect={setSelectedProductId}
+              placeholder="Buscar produto por nome, marca, tamanho ou cor..."
+            />
           )}
         </div>
 
@@ -467,9 +457,41 @@ export function OrcamentoView({ onSendToCredit }: OrcamentoViewProps) {
             </div>
           </div>
         )}
+
+        {products.length > 0 && (
+          <div className="grid grid-cols-12 gap-2">
+            <div className="col-span-4 flex items-center gap-1.5">
+              <label
+                htmlFor="quote-item-qty"
+                className="text-[11px] font-bold text-stone-600 shrink-0"
+              >
+                Qtd:
+              </label>
+              <input
+                id="quote-item-qty"
+                type="text"
+                inputMode="numeric"
+                aria-label="Quantidade no orçamento"
+                value={qtyRaw}
+                onChange={(e) => setQtyRaw(e.target.value)}
+                className="w-full h-10 px-2 rounded-xl border border-stone-300 bg-white text-xs text-center font-bold tabular-nums focus:outline-none focus:ring-2 focus:ring-[#4A6128]"
+              />
+            </div>
+
+            <button
+              type="button"
+              onClick={handleAddToQuote}
+              aria-label="Adicionar ao orçamento"
+              className="col-span-8 h-10 rounded-xl bg-stone-900 hover:bg-stone-800 text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-colors"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Adicionar ao orçamento (+{localSettings.profitPercent}%)</span>
+            </button>
+          </div>
+        )}
       </section>
 
-      {/* Lista de itens montados no orçamento (quando + de 1 item) */}
+      {/* Lista de itens montados no orçamento (cada um com sua % individual) */}
       {enrichedLines.length > 0 && (
         <section className="bg-white rounded-2xl border border-stone-200/90 shadow-xs p-3.5 space-y-2">
           <div className="flex items-center justify-between">
@@ -485,40 +507,64 @@ export function OrcamentoView({ onSendToCredit }: OrcamentoViewProps) {
             </button>
           </div>
 
-          {enrichedLines.map((line) => (
-            <div
-              key={line.id}
-              className="p-2.5 rounded-xl bg-stone-50 border border-stone-200/80 flex items-center justify-between gap-2"
-            >
-              <div className="min-w-0">
-                <p className="text-xs font-bold text-stone-900 truncate">
-                  {line.quantity}x {line.product.name}
-                </p>
-                <p className="text-[11px] text-stone-500 tabular-nums">
-                  Un.: {formatGs(line.unitSuggestedPyg)} · Lucro: {formatGs(line.lineProfitPyg)}
-                </p>
+          {enrichedLines.map((line) => {
+            const modeLabel = line.pricingMode === 'margin' ? 'Margem' : 'Markup';
+            return (
+              <div
+                key={line.id}
+                className="p-2.5 rounded-xl bg-stone-50 border border-stone-200/80 flex items-center justify-between gap-2"
+              >
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <p className="text-xs font-bold text-stone-900 truncate">
+                      {line.quantity}x {line.product.name}
+                    </p>
+                    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-lilac-100 text-lilac-900 border border-lilac-200 shrink-0 tabular-nums">
+                      +{line.profitPercent}% {modeLabel}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-stone-500 tabular-nums mt-0.5">
+                    Custo: {formatGs(line.unitCostPyg)} → Un.: {formatGs(line.unitSuggestedPyg)} ·
+                    Lucro: {formatGs(line.lineProfitPyg)}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <span className="text-xs font-extrabold text-[#4A6128] tabular-nums">
+                    {formatGs(line.lineTotalPyg)}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => handleRemoveLine(line.id)}
+                    aria-label={`Remover ${line.product.name}`}
+                    className="p-1 rounded-lg text-stone-400 hover:text-red-600"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
               </div>
-              <div className="flex items-center gap-2 shrink-0">
-                <span className="text-xs font-extrabold text-[#4A6128] tabular-nums">
-                  {formatGs(line.lineTotalPyg)}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => handleRemoveLine(line.id)}
-                  aria-label={`Remover ${line.product.name}`}
-                  className="p-1 rounded-lg text-stone-400 hover:text-red-600"
-                >
-                  <Trash2 className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
-          ))}
+            );
+          })}
         </section>
       )}
 
       {/* Resumo Total + Ações (Copiar / Parcelar no Crédito) */}
       {totals.totalPricePyg > 0 && (
         <section className="bg-stone-900 rounded-2xl p-4 text-white space-y-3">
+          {enrichedLines.length > 0 && (
+            <div className="text-[10.5px] text-lilac-200 bg-white/5 rounded-xl px-2.5 py-1.5 border border-white/10">
+              <span className="font-bold text-white/90">Resumo das margens: </span>
+              <span>
+                {enrichedLines
+                  .map(
+                    (l) =>
+                      `${l.quantity}x ${l.product.name} (+${l.profitPercent}% ${
+                        l.pricingMode === 'margin' ? 'Margem' : 'Markup'
+                      })`
+                  )
+                  .join(' · ')}
+              </span>
+            </div>
+          )}
           <div className="grid grid-cols-3 gap-2 text-center">
             <div>
               <span className="block text-[10px] text-stone-400">Custo Real</span>

@@ -130,7 +130,7 @@ export function SaleForm({
           id: `prefill-${idx}-${Date.now()}`,
           productId: prod.id,
           quantity: item.quantity,
-          unitSoldPricePyg: pricing.suggestedPricePyg,
+          unitSoldPricePyg: item.unitPricePyg ?? pricing.suggestedPricePyg,
         };
       })
       .filter((l): l is DraftSaleLine => l !== null);

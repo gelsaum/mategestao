@@ -192,9 +192,25 @@ describe('Ateliê do Mate End-to-End UI Flows', () => {
     // 65.000 * 1.6 = 104.000 -> rounded 5.000 = Gs. 105.000
     expect((await screen.findAllByText('Gs. 105.000')).length).toBeGreaterThanOrEqual(1);
 
-    // Add item to multi-item quote and test Markup/Margem + Copy WhatsApp
+    // Add first item with 60% profit
     await user.click(screen.getByRole('button', { name: 'Adicionar ao orçamento' }));
     expect(await screen.findByText('Itens do Orçamento (1)')).toBeInTheDocument();
+
+    // Now select Bomba Inox Bojo 23cm (cost 38.000) and choose 100% profit (38.000 * 2 = 76.000 -> rounded 80.000)
+    await user.click(quoteCombo);
+    await user.type(quoteCombo, 'Bomba');
+    await user.click(await screen.findByRole('option', { name: /Bomba Inox Bojo 23cm/i }));
+    await user.click(screen.getByRole('button', { name: '100%' }));
+    expect((await screen.findAllByText('Gs. 80.000')).length).toBeGreaterThanOrEqual(1);
+
+    await user.click(screen.getByRole('button', { name: 'Adicionar ao orçamento' }));
+    expect(await screen.findByText('Itens do Orçamento (2)')).toBeInTheDocument();
+
+    // Both individual percentages stay saved (+60% and +100%) and sum = Gs. 185.000
+    expect(screen.getAllByText(/\+60% Markup/i).length).toBeGreaterThanOrEqual(2);
+    expect(screen.getAllByText(/\+100% Markup/i).length).toBeGreaterThanOrEqual(2);
+    expect(await screen.findByText('Gs. 185.000')).toBeInTheDocument();
+
     await user.click(screen.getByRole('button', { name: 'Copiar WhatsApp' }));
 
     // Send quote to Venda Avulsa -> Prestação / Crédito
@@ -233,7 +249,7 @@ describe('Ateliê do Mate End-to-End UI Flows', () => {
     await user.type(screen.getByLabelText(/Entrada/i), '50000');
     await user.click(screen.getByRole('button', { name: /Salvar Parcelamento/i }));
     expect(await screen.findByText('Bruno Manual')).toBeInTheDocument();
-  });
+  }, 15000);
 
   test('edits a purchase order in Compras history and updates product in Estoque', async () => {
     const user = userEvent.setup();
