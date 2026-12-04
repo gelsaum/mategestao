@@ -390,4 +390,78 @@ describe('Ateliê do Mate End-to-End UI Flows', () => {
     await user.click(sendPhotosBtn);
     await screen.findByText(/1 foto\(s\) baixada\(s\) para enviar no WhatsApp/i);
   });
+
+  test('edits an existing sale in Vendas and reverses a linked sale directly from Caixa', async () => {
+    const user = userEvent.setup();
+    render(<App repository={repo} />);
+
+    await user.click(await screen.findByRole('button', { name: /Entrar Usuário 1/i }));
+    await screen.findByText('Novo Pedido de Compra');
+
+    const nav = screen.getByRole('navigation', { name: /Navegação principal/i });
+    await user.click(within(nav).getByRole('button', { name: /Vendas/i }));
+    await screen.findByText('Venda balcão');
+
+    // Expand seed sale card and edit it
+    await user.click(screen.getByRole('button', { name: /Venda balcão/i }));
+    await user.click(await screen.findByRole('button', { name: /Editar venda/i }));
+    await screen.findByText(/Editando: Venda balcão/i);
+
+    const descInput = screen.getByLabelText(/Descrição \/ Cliente/i);
+    await user.clear(descInput);
+    await user.type(descInput, 'Venda Editada Teste');
+
+    await user.click(screen.getByRole('button', { name: /Salvar Alterações da Venda/i }));
+    await screen.findByText(/Venda atualizada, estoque e Caixa recalculados/i);
+    expect(await screen.findByText('Venda Editada Teste')).toBeInTheDocument();
+
+    // Go to Caixa and reverse the sale right from cash movements list
+    await user.click(within(nav).getByRole('button', { name: 'Caixa' }));
+    await screen.findByText('Venda Editada Teste');
+
+    await user.click(screen.getByRole('button', { name: /Estornar venda/i }));
+    await user.click(screen.getByRole('button', { name: /Confirmar estorno/i }));
+    await screen.findByText(/Registro cancelado, estoque e Caixa estornados/i);
+    expect(screen.queryByText('Venda Editada Teste')).not.toBeInTheDocument();
+  });
+
+  test('saves fixed profit percent per product in Estoque and Orçamento and auto-loads it', async () => {
+    const user = userEvent.setup();
+    render(<App repository={repo} />);
+
+    await user.click(await screen.findByRole('button', { name: /Entrar Usuário 1/i }));
+    await screen.findByText('Novo Pedido de Compra');
+
+    const nav = screen.getByRole('navigation', { name: /Navegação principal/i });
+    await user.click(within(nav).getByRole('button', { name: 'Estoque' }));
+    await screen.findByText('Bomba Inox Bojo 23cm');
+
+    await user.click(screen.getByRole('button', { name: 'Definir lucro fixo de Bomba Inox Bojo 23cm' }));
+    const profitInput = screen.getByLabelText('Lucro fixo de Bomba Inox Bojo 23cm (%)');
+    await user.clear(profitInput);
+    await user.type(profitInput, '75');
+    await user.click(screen.getByRole('button', { name: 'Salvar %' }));
+
+    await screen.findByText(/Lucro fixo de \+75% salvo neste produto/i);
+    expect(await screen.findByText('Lucro fixo: +75%')).toBeInTheDocument();
+
+    // Go to Orçamento and verify picking Bomba Inox Bojo 23cm loads 75% automatically
+    await user.click(within(nav).getByRole('button', { name: /Orçam\./i }));
+    await screen.findByRole('heading', { level: 2, name: 'Simulador de Orçamento' });
+
+    const quoteCombo = screen.getByLabelText('Produto do estoque');
+    await user.click(quoteCombo);
+    await user.type(quoteCombo, 'Bomba');
+    await user.click(await screen.findByRole('option', { name: /Bomba Inox Bojo 23cm/i }));
+
+    const quoteProfitInput = screen.getByLabelText(/% de Lucro do Orçamento/i) as HTMLInputElement;
+    expect(quoteProfitInput.value).toBe('75');
+    expect(await screen.findByText(/% fixa deste produto \(\+75%\)/i)).toBeInTheDocument();
+
+    // Change to 80% in Orçamento and save directly to product
+    await user.click(screen.getByRole('button', { name: '80%' }));
+    await user.click(screen.getByRole('button', { name: /Salvar \+80% neste produto/i }));
+    await screen.findByText(/Lucro fixo de \+80% salvo neste produto/i);
+    expect(await screen.findByText(/% fixa deste produto \(\+80%\)/i)).toBeInTheDocument();
+  });
 });

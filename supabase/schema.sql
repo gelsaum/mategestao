@@ -1233,3 +1233,47 @@ begin
       for all to authenticated using (true) with check (true);
   end if;
 end $$;
+
+-- 11. Log de usuário nas movimentações de caixa
+alter table public.cash_movements
+  add column if not exists created_by_email text;
+
+update public.cash_movements cm
+set created_by_email = u.email
+from auth.users u
+where cm.created_by = u.id
+  and cm.created_by_email is null;
+
+create or replace function public.populate_cash_movement_creator()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, auth
+as $$
+begin
+  new.created_by := coalesce(new.created_by, auth.uid());
+  if new.created_by_email is null and new.created_by is not null then
+    select email into new.created_by_email
+    from auth.users
+    where id = new.created_by;
+  end if;
+  return new;
+end;
+$$;
+
+do $$
+begin
+  if not exists (
+    select 1 from pg_trigger where tgname = 'trg_cash_movements_creator'
+  ) then
+    create trigger trg_cash_movements_creator
+      before insert on public.cash_movements
+      for each row
+      execute function public.populate_cash_movement_creator();
+  end if;
+end $$;
+
+-- 12. Porcentagem de lucro padrão por produto (opcional; fallback para app_settings)
+alter table public.products
+  add column if not exists default_profit_percent numeric(6,2)
+  check (default_profit_percent is null or (default_profit_percent >= 0 and default_profit_percent < 1000));

@@ -1,10 +1,11 @@
-import { ChevronDown, ChevronUp, RotateCcw, ShoppingCart, Ticket } from 'lucide-react';
+import { ChevronDown, ChevronUp, Pencil, RotateCcw, ShoppingCart, Ticket } from 'lucide-react';
 import { useState } from 'react';
 import { formatBrl, formatGs, formatRate } from '../../domain/pricing';
 import type { Sale } from '../../types/domain';
 
 interface SaleHistoryCardProps {
   sale: Sale;
+  onEdit?: (sale: Sale) => void;
   onDelete: (saleId: string) => Promise<void>;
 }
 
@@ -14,7 +15,7 @@ function formatDatePt(iso: string): string {
   return `${d}/${m}/${y}`;
 }
 
-export function SaleHistoryCard({ sale, onDelete }: SaleHistoryCardProps) {
+export function SaleHistoryCard({ sale, onEdit, onDelete }: SaleHistoryCardProps) {
   const [expanded, setExpanded] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -155,7 +156,19 @@ export function SaleHistoryCard({ sale, onDelete }: SaleHistoryCardProps) {
             ))}
           </div>
 
-          <div className="pt-1 flex justify-end">
+          <div className="pt-1 flex items-center justify-between gap-2 flex-wrap">
+            {onEdit && !confirmingDelete ? (
+              <button
+                type="button"
+                onClick={() => onEdit(sale)}
+                className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#4A6128] hover:text-[#3B4E20] px-2.5 py-1.5 rounded-lg hover:bg-emerald-50 transition-colors"
+              >
+                <Pencil className="w-3.5 h-3.5" />
+                <span>Editar venda</span>
+              </button>
+            ) : (
+              <span />
+            )}
             {!confirmingDelete ? (
               <button
                 type="button"

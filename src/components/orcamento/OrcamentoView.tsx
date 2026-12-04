@@ -1,6 +1,7 @@
 import {
   BookmarkPlus,
   Calculator,
+  Check,
   Copy,
   CreditCard,
   Globe,
@@ -10,7 +11,7 @@ import {
   ShoppingCart,
   Trash2,
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { buildWhatsappQuoteText } from '../../domain/credit';
 import {
@@ -18,6 +19,7 @@ import {
   formatBrl,
   formatGs,
   getLocalTodayIso,
+  getProductEffectiveProfitPercent,
   parseDecimalInput,
   parseIntegerInput,
 } from '../../domain/pricing';
@@ -58,7 +60,15 @@ interface OrcamentoViewProps {
 }
 
 export function OrcamentoView({ onSendToSale }: OrcamentoViewProps) {
-  const { products, settings, savedQuotes, saveQuote, removeSavedQuote, showToast } = useApp();
+  const {
+    products,
+    settings,
+    savedQuotes,
+    saveQuote,
+    removeSavedQuote,
+    saveProductDefaultProfit,
+    showToast,
+  } = useApp();
 
   const [profitRaw, setProfitRaw] = useState(String(settings.profitPercent));
   const [pricingMode, setPricingMode] = useState<PricingMode>(settings.pricingMode);
@@ -70,6 +80,7 @@ export function OrcamentoView({ onSendToSale }: OrcamentoViewProps) {
   const [qtyRaw, setQtyRaw] = useState('1');
   const [quoteCustomerName, setQuoteCustomerName] = useState('');
   const [savingQuote, setSavingQuote] = useState(false);
+  const [savingProductProfit, setSavingProductProfit] = useState(false);
   const [sharingPhotos, setSharingPhotos] = useState(false);
   const [photoModalProductId, setPhotoModalProductId] = useState<string | null>(null);
   const [quoteLines, setQuoteLines] = useState<QuoteLine[]>([]);
@@ -86,6 +97,13 @@ export function OrcamentoView({ onSendToSale }: OrcamentoViewProps) {
   const activeProductId = selectedProductId || products[0]?.id || '';
   const previewProduct = productMap.get(activeProductId) ?? null;
   const photoModalProduct = productMap.get(photoModalProductId ?? '') ?? null;
+
+  useEffect(() => {
+    if (!activeProductId) return;
+    const prod = productMap.get(activeProductId);
+    if (!prod) return;
+    setProfitRaw(String(getProductEffectiveProfitPercent(prod, settings.profitPercent)));
+  }, [activeProductId, settings.profitPercent]);
 
   const quoteProductOptions = useMemo(
     () =>
@@ -447,7 +465,15 @@ export function OrcamentoView({ onSendToSale }: OrcamentoViewProps) {
               label="Produto do estoque"
               options={quoteProductOptions}
               selectedId={activeProductId}
-              onSelect={setSelectedProductId}
+              onSelect={(id) => {
+                setSelectedProductId(id);
+                const picked = productMap.get(id);
+                if (picked) {
+                  setProfitRaw(
+                    String(getProductEffectiveProfitPercent(picked, settings.profitPercent))
+                  );
+                }
+              }}
               placeholder="Buscar produto por nome, marca, tamanho ou cor..."
             />
           )}
@@ -606,6 +632,55 @@ export function OrcamentoView({ onSendToSale }: OrcamentoViewProps) {
                   {formatGs(previewPricing.unitProfitPyg)}
                 </span>
               </div>
+            </div>
+
+            <div className="pt-1 flex items-center justify-between gap-2">
+              {previewProduct.defaultProfitPercent != null &&
+              previewProduct.defaultProfitPercent === localSettings.profitPercent ? (
+                <span className="inline-flex items-center gap-1 text-[10.5px] font-bold text-lilac-900 bg-lilac-100 border border-lilac-200 px-2.5 py-0.5 rounded-full">
+                  <Check className="w-3 h-3" />
+                  <span>% fixa deste produto (+{previewProduct.defaultProfitPercent}%)</span>
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  disabled={isInvalidMargin || savingProductProfit}
+                  onClick={async () => {
+                    setSavingProductProfit(true);
+                    try {
+                      await saveProductDefaultProfit(
+                        previewProduct.id,
+                        localSettings.profitPercent
+                      );
+                    } catch (err) {
+                      showToast(
+                        err instanceof Error ? err.message : 'Erro ao salvar % no produto.',
+                        'error'
+                      );
+                    } finally {
+                      setSavingProductProfit(false);
+                    }
+                  }}
+                  className="inline-flex items-center gap-1 text-[11px] font-bold text-lilac-900 bg-white hover:bg-lilac-50 border border-lilac-300 px-2.5 py-1 rounded-lg transition-colors disabled:opacity-50"
+                >
+                  <span>
+                    {savingProductProfit
+                      ? 'Salvando...'
+                      : `Salvar +${localSettings.profitPercent}% neste produto`}
+                  </span>
+                </button>
+              )}
+
+              {previewProduct.defaultProfitPercent != null &&
+                previewProduct.defaultProfitPercent !== localSettings.profitPercent && (
+                  <button
+                    type="button"
+                    onClick={() => setProfitRaw(String(previewProduct.defaultProfitPercent))}
+                    className="text-[10.5px] font-semibold text-[#4A6128] hover:underline"
+                  >
+                    Voltar p/ fixa (+{previewProduct.defaultProfitPercent}%)
+                  </button>
+                )}
             </div>
           </div>
         )}

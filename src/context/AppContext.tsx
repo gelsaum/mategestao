@@ -56,6 +56,7 @@ interface AppContextValue {
   submitPurchaseOrder: (input: CreatePurchaseOrderInput) => Promise<void>;
   editPurchaseOrder: (orderId: string, input: CreatePurchaseOrderInput) => Promise<void>;
   submitSale: (input: CreateSaleInput) => Promise<void>;
+  editSale: (saleId: string, input: CreateSaleInput) => Promise<void>;
   removeSale: (saleId: string) => Promise<void>;
   submitCashExchange: (input: CreateCashExchangeInput) => Promise<void>;
   submitManualCashMovement: (input: CreateManualCashMovementInput) => Promise<void>;
@@ -73,6 +74,7 @@ interface AppContextValue {
   uploadProductImages: (productId: string, files: File[]) => Promise<void>;
   removeProductImage: (productId: string, imageId: string) => Promise<void>;
   makePrimaryProductImage: (productId: string, imageId: string) => Promise<void>;
+  saveProductDefaultProfit: (productId: string, profitPercent: number | null) => Promise<void>;
   showToast: (text: string, type?: ToastMessage['type']) => void;
   clearToast: () => void;
 }
@@ -227,6 +229,16 @@ export function AppProvider({ children, repository = dataRepository }: AppProvid
     [repository, refreshData, showToast]
   );
 
+  const editSale = useCallback(
+    async (saleId: string, input: CreateSaleInput) => {
+      await repository.deleteSale(saleId);
+      await repository.createSale(input);
+      await refreshData();
+      showToast('Venda atualizada, estoque e Caixa recalculados!');
+    },
+    [repository, refreshData, showToast]
+  );
+
   const removeSale = useCallback(
     async (saleId: string) => {
       await repository.deleteSale(saleId);
@@ -374,6 +386,19 @@ export function AppProvider({ children, repository = dataRepository }: AppProvid
     [repository, refreshData, showToast]
   );
 
+  const saveProductDefaultProfit = useCallback(
+    async (productId: string, profitPercent: number | null) => {
+      await repository.updateProductDefaultProfit(productId, profitPercent);
+      await refreshData();
+      showToast(
+        profitPercent === null
+          ? 'Produto voltou a usar a % padrão da Config.'
+          : `Lucro fixo de +${profitPercent}% salvo neste produto!`
+      );
+    },
+    [repository, refreshData, showToast]
+  );
+
   const creditSummary = useMemo(
     () => summarizeCreditAlerts(creditAccounts),
     [creditAccounts]
@@ -401,6 +426,7 @@ export function AppProvider({ children, repository = dataRepository }: AppProvid
       submitPurchaseOrder,
       editPurchaseOrder,
       submitSale,
+      editSale,
       removeSale,
       submitCashExchange,
       submitManualCashMovement,
@@ -414,6 +440,7 @@ export function AppProvider({ children, repository = dataRepository }: AppProvid
       uploadProductImages,
       removeProductImage,
       makePrimaryProductImage,
+      saveProductDefaultProfit,
       showToast,
       clearToast,
     }),
@@ -438,6 +465,7 @@ export function AppProvider({ children, repository = dataRepository }: AppProvid
       submitPurchaseOrder,
       editPurchaseOrder,
       submitSale,
+      editSale,
       removeSale,
       submitCashExchange,
       submitManualCashMovement,
@@ -451,6 +479,7 @@ export function AppProvider({ children, repository = dataRepository }: AppProvid
       uploadProductImages,
       removeProductImage,
       makePrimaryProductImage,
+      saveProductDefaultProfit,
       showToast,
       clearToast,
     ]

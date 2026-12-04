@@ -29,6 +29,7 @@ interface EditablePurchaseDraft {
   productName: string;
   qtyRaw: string;
   priceRaw: string;
+  profitRaw: string;
 }
 
 function formatDatePt(iso: string): string {
@@ -63,6 +64,7 @@ export function ComprasTab() {
   const [itemName, setItemName] = useState('');
   const [itemQtyRaw, setItemQtyRaw] = useState('1');
   const [itemPriceRaw, setItemPriceRaw] = useState('');
+  const [itemProfitRaw, setItemProfitRaw] = useState('');
   const [draftItems, setDraftItems] = useState<EditablePurchaseDraft[]>([]);
   const [submitting, setSubmitting] = useState(false);
 
@@ -101,6 +103,7 @@ export function ComprasTab() {
     setItemName('');
     setItemQtyRaw('1');
     setItemPriceRaw('');
+    setItemProfitRaw('');
   }
 
   function handleStartEdit(order: PurchaseOrder) {
@@ -115,12 +118,19 @@ export function ComprasTab() {
     setDeductFromCash(hasCashDeduction || cashMovements.length === 0);
     setRateInfo(null);
     setDraftItems(
-      order.items.map((item) => ({
-        id: item.id,
-        productName: item.productName,
-        qtyRaw: String(item.quantity),
-        priceRaw: String(item.unitPriceBrl),
-      }))
+      order.items.map((item) => {
+        const matchedProd = products.find((p) => p.id === item.productId);
+        return {
+          id: item.id,
+          productName: item.productName,
+          qtyRaw: String(item.quantity),
+          priceRaw: String(item.unitPriceBrl),
+          profitRaw:
+            matchedProd?.defaultProfitPercent != null
+              ? String(matchedProd.defaultProfitPercent)
+              : '',
+        };
+      })
     );
 
     if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
@@ -167,22 +177,32 @@ export function ComprasTab() {
       return;
     }
 
+    if (itemProfitRaw.trim()) {
+      const parsedProfit = parseDecimalInput(itemProfitRaw);
+      if (parsedProfit < 0 || parsedProfit >= 1000) {
+        showToast('Informe uma % de lucro válida (entre 0 e 999%).', 'error');
+        return;
+      }
+    }
+
     const newDraft: EditablePurchaseDraft = {
       id: `draft-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
       productName: trimmedName,
       qtyRaw: String(qty),
       priceRaw: itemPriceRaw.trim() || String(unitPriceBrl),
+      profitRaw: itemProfitRaw.trim(),
     };
 
     setDraftItems((prev) => [...prev, newDraft]);
     setItemName('');
     setItemQtyRaw('1');
     setItemPriceRaw('');
+    setItemProfitRaw('');
   }
 
   function handleUpdateDraftField(
     id: string,
-    field: 'productName' | 'qtyRaw' | 'priceRaw',
+    field: 'productName' | 'qtyRaw' | 'priceRaw' | 'profitRaw',
     value: string
   ) {
     setDraftItems((prev) =>
@@ -222,11 +242,19 @@ export function ComprasTab() {
       freightBrl: Math.max(0, freightBrl),
       notes: notes.trim() || undefined,
       deductFromCash,
-      items: draftItems.map((item) => ({
-        productName: item.productName.trim(),
-        quantity: parseIntegerInput(item.qtyRaw),
-        unitPriceBrl: Math.max(0, parseDecimalInput(item.priceRaw)),
-      })),
+      items: draftItems.map((item) => {
+        const hasProfit = Boolean(item.profitRaw.trim());
+        const parsedProfit = hasProfit ? parseDecimalInput(item.profitRaw) : null;
+        return {
+          productName: item.productName.trim(),
+          quantity: parseIntegerInput(item.qtyRaw),
+          unitPriceBrl: Math.max(0, parseDecimalInput(item.priceRaw)),
+          defaultProfitPercent:
+            parsedProfit !== null && parsedProfit >= 0 && parsedProfit < 1000
+              ? parsedProfit
+              : undefined,
+        };
+      }),
     };
 
     setSubmitting(true);
@@ -369,10 +397,23 @@ export function ComprasTab() {
           <div className="p-3 rounded-xl bg-stone-50 border border-stone-200/80 space-y-2.5">
             <p className="text-xs font-bold text-stone-800">Adicionar item ao pedido</p>
 
-            <ProductCombobox products={products} value={itemName} onChange={setItemName} />
+            <ProductCombobox
+              products={products}
+              value={itemName}
+              onChange={(nextName) => {
+                setItemName(nextName);
+                const norm = normalizeProductName(nextName);
+                const matched = products.find((p) => p.normalizedName === norm);
+                if (matched?.defaultProfitPercent != null) {
+                  setItemProfitRaw(String(matched.defaultProfitPercent));
+                } else {
+                  setItemProfitRaw('');
+                }
+              }}
+            />
 
-            <div className="grid grid-cols-5 gap-2">
-              <div className="col-span-2">
+            <div className="grid grid-cols-12 gap-2">
+              <div className="col-span-3">
                 <label
                   htmlFor="purchase-item-qty"
                   className="block text-[11px] font-semibold text-stone-600 mb-1"
@@ -390,7 +431,7 @@ export function ComprasTab() {
                 />
               </div>
 
-              <div className="col-span-3">
+              <div className="col-span-5">
                 <label
                   htmlFor="purchase-item-price"
                   className="block text-[11px] font-semibold text-stone-600 mb-1"
@@ -404,6 +445,24 @@ export function ComprasTab() {
                   value={itemPriceRaw}
                   onChange={(e) => setItemPriceRaw(e.target.value)}
                   placeholder="45,00"
+                  className="w-full h-10 px-2.5 rounded-xl border border-stone-300 bg-white text-sm text-stone-900 tabular-nums focus:outline-none focus:ring-2 focus:ring-[#4A6128]"
+                />
+              </div>
+
+              <div className="col-span-4">
+                <label
+                  htmlFor="purchase-item-profit"
+                  className="block text-[11px] font-semibold text-stone-600 mb-1"
+                >
+                  % Lucro (opc.)
+                </label>
+                <input
+                  id="purchase-item-profit"
+                  type="text"
+                  inputMode="decimal"
+                  value={itemProfitRaw}
+                  onChange={(e) => setItemProfitRaw(e.target.value)}
+                  placeholder={`${settings.profitPercent}%`}
                   className="w-full h-10 px-2.5 rounded-xl border border-stone-300 bg-white text-sm text-stone-900 tabular-nums focus:outline-none focus:ring-2 focus:ring-[#4A6128]"
                 />
               </div>
@@ -458,7 +517,7 @@ export function ComprasTab() {
                           )}
                         </div>
 
-                        <div className="grid grid-cols-2 gap-1.5">
+                        <div className="grid grid-cols-3 gap-1.5">
                           <div className="flex items-center gap-1">
                             <span className="text-[10px] font-semibold text-stone-500">Qtd:</span>
                             <input
@@ -482,6 +541,20 @@ export function ComprasTab() {
                               onChange={(e) =>
                                 handleUpdateDraftField(item.id, 'priceRaw', e.target.value)
                               }
+                              className="w-full h-7 px-2 rounded-lg border border-stone-200 text-xs font-bold tabular-nums focus:outline-none focus:ring-2 focus:ring-[#4A6128]"
+                            />
+                          </div>
+                          <div className="flex items-center gap-1">
+                            <span className="text-[10px] font-semibold text-stone-500">%</span>
+                            <input
+                              type="text"
+                              inputMode="decimal"
+                              aria-label={`% Lucro do item ${idx + 1}`}
+                              value={draft?.profitRaw ?? ''}
+                              onChange={(e) =>
+                                handleUpdateDraftField(item.id, 'profitRaw', e.target.value)
+                              }
+                              placeholder={`${settings.profitPercent}`}
                               className="w-full h-7 px-2 rounded-lg border border-stone-200 text-xs font-bold tabular-nums focus:outline-none focus:ring-2 focus:ring-[#4A6128]"
                             />
                           </div>

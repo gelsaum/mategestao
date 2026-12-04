@@ -26,6 +26,20 @@ export function getProductPricingCost(
   return product.realUnitCostPyg;
 }
 
+export function getProductEffectiveProfitPercent(
+  product: Pick<Product, 'defaultProfitPercent'>,
+  fallbackPercent: number
+): number {
+  if (
+    typeof product.defaultProfitPercent === 'number' &&
+    Number.isFinite(product.defaultProfitPercent) &&
+    product.defaultProfitPercent >= 0
+  ) {
+    return product.defaultProfitPercent;
+  }
+  return fallbackPercent;
+}
+
 export interface ProductPricingBreakdown {
   costPyg: number;
   rawPricePyg: number;
@@ -381,6 +395,20 @@ export function parseDecimalInput(raw: string): number {
 
   const parsed = Number(normalized);
   return Number.isFinite(parsed) ? parsed : 0;
+}
+
+export function parseExchangeRateInput(raw: string): number {
+  const compact = raw.trim().replace(/\s+/g, '');
+  if (!compact) {
+    return 0;
+  }
+
+  if (/^\d{1,3}(\.\d{3})+$/.test(compact)) {
+    const parsed = Number(compact.replace(/\./g, ''));
+    return Number.isFinite(parsed) ? parsed : 0;
+  }
+
+  return parseDecimalInput(compact);
 }
 
 export function parseIntegerInput(raw: string): number {

@@ -303,4 +303,54 @@ describe('LocalDemoRepository', () => {
     expect(afterDelProd.images.map((i) => i.id)).toEqual([img3.id, img2.id]);
     expect(afterDelProd.images.map((i) => i.sortOrder)).toEqual([0, 1]);
   });
+
+  test('records active user email on cash movements created after sign in', async () => {
+    await repo.signIn('socio@ateliedomate.app', '123456');
+    await repo.createManualCashMovement({
+      movementDate: '2026-12-04',
+      movementType: 'manual_in',
+      currency: 'BRL',
+      amount: 100,
+      description: 'Aporte teste log',
+    });
+
+    const loaded = await repo.loadAllData();
+    const created = loaded.cashMovements.find((m) => m.description === 'Aporte teste log');
+    expect(created).toBeDefined();
+    expect(created?.createdByEmail).toBe('socio@ateliedomate.app');
+  });
+
+  test('updates and clears defaultProfitPercent on a product', async () => {
+    await repo.updateProductDefaultProfit('prod-cuia-porongo', 65);
+    const updated = await repo.loadAllData();
+    expect(updated.products.find((p) => p.id === 'prod-cuia-porongo')?.defaultProfitPercent).toBe(65);
+
+    await repo.updateProductDefaultProfit('prod-cuia-porongo', null);
+    const cleared = await repo.loadAllData();
+    expect(
+      cleared.products.find((p) => p.id === 'prod-cuia-porongo')?.defaultProfitPercent
+    ).toBeNull();
+  });
+
+  test('saves optional defaultProfitPercent on products created or restocked via purchase order', async () => {
+    await repo.createPurchaseOrder({
+      purchaseDate: '2026-12-04',
+      exchangeRate: 1400,
+      freightBrl: 0,
+      deductFromCash: false,
+      items: [
+        {
+          productName: 'Cuia Nova Margem Compra',
+          quantity: 2,
+          unitPriceBrl: 50,
+          defaultProfitPercent: 55,
+        },
+      ],
+    });
+
+    const data = await repo.loadAllData();
+    const created = data.products.find((p) => p.name === 'Cuia Nova Margem Compra');
+    expect(created).toBeDefined();
+    expect(created?.defaultProfitPercent).toBe(55);
+  });
 });

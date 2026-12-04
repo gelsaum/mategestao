@@ -1,7 +1,7 @@
-import { Camera, Package, Search, X } from 'lucide-react';
+import { Camera, Package, Percent, Search, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useApp } from '../../context/AppContext';
-import { formatGs, matchesProductSearch } from '../../domain/pricing';
+import { formatGs, matchesProductSearch, parseDecimalInput } from '../../domain/pricing';
 import { MAX_PRODUCT_IMAGES } from '../../domain/productImages';
 import { ProductPhotoModal } from '../common/ProductPhotoModal';
 import { ProductThumb } from '../common/ProductThumb';
@@ -9,10 +9,13 @@ import { ProductThumb } from '../common/ProductThumb';
 type StockFilter = 'all' | 'in_stock' | 'zero';
 
 export function EstoqueTab() {
-  const { products } = useApp();
+  const { products, settings, saveProductDefaultProfit, showToast } = useApp();
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<StockFilter>('all');
   const [photoModalProductId, setPhotoModalProductId] = useState<string | null>(null);
+  const [editingProfitProductId, setEditingProfitProductId] = useState<string | null>(null);
+  const [profitDraftRaw, setProfitDraftRaw] = useState('');
+  const [savingProfitId, setSavingProfitId] = useState<string | null>(null);
 
   const photoModalProduct = useMemo(
     () => products.find((p) => p.id === photoModalProductId) ?? null,
@@ -201,6 +204,109 @@ export function EstoqueTab() {
                     </span>
                   </div>
                 )}
+
+                {/* Porcentagem de lucro fixa do produto */}
+                <div className="pt-1.5 border-t border-stone-100">
+                  {editingProfitProductId === product.id ? (
+                    <div className="space-y-2">
+                      <div className="flex items-center gap-1.5">
+                        <div className="relative flex-1">
+                          <input
+                            type="text"
+                            inputMode="decimal"
+                            aria-label={`Lucro fixo de ${product.name} (%)`}
+                            value={profitDraftRaw}
+                            onChange={(e) => setProfitDraftRaw(e.target.value)}
+                            placeholder={String(settings.profitPercent)}
+                            className="w-full h-8 pl-2.5 pr-6 rounded-lg border border-stone-300 bg-white text-xs font-bold tabular-nums focus:outline-none focus:ring-2 focus:ring-[#4A6128]"
+                          />
+                          <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[11px] font-bold text-stone-500">
+                            %
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={savingProfitId === product.id}
+                          onClick={async () => {
+                            const parsed = parseDecimalInput(profitDraftRaw);
+                            if (!profitDraftRaw.trim() || parsed < 0 || parsed >= 1000) {
+                              showToast('Informe uma porcentagem válida entre 0 e 999%.', 'error');
+                              return;
+                            }
+                            setSavingProfitId(product.id);
+                            try {
+                              await saveProductDefaultProfit(product.id, parsed);
+                              setEditingProfitProductId(null);
+                            } catch (err) {
+                              showToast(
+                                err instanceof Error ? err.message : 'Erro ao salvar %.',
+                                'error'
+                              );
+                            } finally {
+                              setSavingProfitId(null);
+                            }
+                          }}
+                          className="h-8 px-2.5 rounded-lg bg-[#4A6128] hover:bg-[#3B4E20] text-white text-[11px] font-bold disabled:opacity-50"
+                        >
+                          {savingProfitId === product.id ? 'Salvando...' : 'Salvar %'}
+                        </button>
+                        {product.defaultProfitPercent != null && (
+                          <button
+                            type="button"
+                            disabled={savingProfitId === product.id}
+                            onClick={async () => {
+                              setSavingProfitId(product.id);
+                              try {
+                                await saveProductDefaultProfit(product.id, null);
+                                setEditingProfitProductId(null);
+                              } finally {
+                                setSavingProfitId(null);
+                              }
+                            }}
+                            className="h-8 px-2 rounded-lg border border-stone-200 text-stone-600 hover:bg-stone-100 text-[10.5px] font-semibold"
+                          >
+                            Usar Config
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => setEditingProfitProductId(null)}
+                          className="h-8 px-2 rounded-lg border border-stone-200 text-stone-500 hover:bg-stone-100 text-[10.5px] font-semibold"
+                        >
+                          Cancelar
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="flex items-center justify-between gap-2 text-[11px]">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <Percent className="w-3 h-3 text-lilac-600 shrink-0" />
+                        {product.defaultProfitPercent != null ? (
+                          <span className="font-bold text-lilac-900 bg-lilac-100 border border-lilac-200 px-2 py-0.5 rounded-full tabular-nums">
+                            Lucro fixo: +{product.defaultProfitPercent}%
+                          </span>
+                        ) : (
+                          <span className="text-stone-500 tabular-nums">
+                            Lucro padrão: Config ({settings.profitPercent}%)
+                          </span>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingProfitProductId(product.id);
+                          setProfitDraftRaw(
+                            String(product.defaultProfitPercent ?? settings.profitPercent)
+                          );
+                        }}
+                        aria-label={`Definir lucro fixo de ${product.name}`}
+                        className="text-[11px] font-bold text-[#4A6128] hover:underline shrink-0"
+                      >
+                        {product.defaultProfitPercent != null ? 'Alterar %' : 'Definir %'}
+                      </button>
+                    </div>
+                  )}
+                </div>
               </article>
             );
           })}

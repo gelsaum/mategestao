@@ -4,6 +4,7 @@ import {
   Banknote,
   PlusCircle,
   Trash2,
+  User,
   Wallet,
 } from 'lucide-react';
 import { useMemo, useState, type FormEvent } from 'react';
@@ -49,12 +50,30 @@ function formatDatePt(iso: string): string {
   return `${d}/${m}/${y}`;
 }
 
+function formatCreatorLabel(email?: string | null): string {
+  if (!email) return '';
+  const trimmed = email.trim();
+  const atIndex = trimmed.indexOf('@');
+  return atIndex > 0 ? trimmed.slice(0, atIndex) : trimmed;
+}
+
+function formatTimePt(iso?: string): string {
+  if (!iso) return '';
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '';
+  return date.toLocaleTimeString('pt-BR', {
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
 export function CaixaTab() {
   const {
     cashMovements,
     submitCashExchange,
     submitManualCashMovement,
     removeCashMovement,
+    removeSale,
     showToast,
   } = useApp();
 
@@ -158,10 +177,18 @@ export function CaixaTab() {
     }
   }
 
-  async function handleDeleteMovement(id: string) {
-    setDeletingId(id);
+  async function handleDeleteMovement(mov: {
+    id: string;
+    movementType: CashMovementType;
+    saleId?: string | null;
+  }) {
+    setDeletingId(mov.id);
     try {
-      await removeCashMovement(id);
+      if (mov.movementType === 'sale_in' && mov.saleId) {
+        await removeSale(mov.saleId);
+      } else {
+        await removeCashMovement(mov.id);
+      }
       setConfirmDeleteId(null);
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Erro ao excluir movimentação.', 'error');
@@ -521,10 +548,12 @@ export function CaixaTab() {
         ) : (
           <div className="space-y-2">
             {filteredMovements.map((mov) => {
+              const isLinkedSale = mov.movementType === 'sale_in' && Boolean(mov.saleId);
               const canDelete =
                 mov.movementType === 'exchange' ||
                 mov.movementType === 'manual_in' ||
-                mov.movementType === 'manual_out';
+                mov.movementType === 'manual_out' ||
+                isLinkedSale;
 
               return (
                 <article
@@ -579,34 +608,57 @@ export function CaixaTab() {
                     </div>
                   </div>
 
-                  {canDelete && (
-                    <div className="flex justify-end pt-1 border-t border-stone-100">
-                      {confirmDeleteId !== mov.id ? (
-                        <button
-                          type="button"
-                          onClick={() => setConfirmDeleteId(mov.id)}
-                          className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-stone-500 hover:text-red-700"
-                        >
-                          <Trash2 className="w-3 h-3" />
-                          <span>Excluir</span>
-                        </button>
-                      ) : (
-                        <div className="flex items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() => setConfirmDeleteId(null)}
-                            className="text-[10.5px] font-semibold text-stone-600 px-2 py-0.5 rounded border border-stone-200"
+                  {(mov.createdByEmail || canDelete) && (
+                    <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-stone-100">
+                      <div className="min-w-0">
+                        {mov.createdByEmail && (
+                          <span
+                            title={mov.createdByEmail}
+                            className="inline-flex items-center gap-1 text-[10.5px] font-medium text-stone-500 max-w-full truncate"
                           >
-                            Cancelar
-                          </button>
-                          <button
-                            type="button"
-                            disabled={deletingId === mov.id}
-                            onClick={() => void handleDeleteMovement(mov.id)}
-                            className="text-[10.5px] font-bold text-white bg-red-600 px-2 py-0.5 rounded disabled:opacity-50"
-                          >
-                            {deletingId === mov.id ? 'Excluindo...' : 'Confirmar'}
-                          </button>
+                            <User className="w-3 h-3 text-stone-400 shrink-0" />
+                            <span className="truncate">
+                              Por: {formatCreatorLabel(mov.createdByEmail)}
+                              {formatTimePt(mov.createdAt) ? ` · ${formatTimePt(mov.createdAt)}` : ''}
+                            </span>
+                          </span>
+                        )}
+                      </div>
+
+                      {canDelete && (
+                        <div className="shrink-0">
+                          {confirmDeleteId !== mov.id ? (
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteId(mov.id)}
+                              className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-stone-500 hover:text-red-700"
+                            >
+                              <Trash2 className="w-3 h-3" />
+                              <span>{isLinkedSale ? 'Estornar venda' : 'Excluir'}</span>
+                            </button>
+                          ) : (
+                            <div className="flex items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteId(null)}
+                                className="text-[10.5px] font-semibold text-stone-600 px-2 py-0.5 rounded border border-stone-200"
+                              >
+                                Cancelar
+                              </button>
+                              <button
+                                type="button"
+                                disabled={deletingId === mov.id}
+                                onClick={() => void handleDeleteMovement(mov)}
+                                className="text-[10.5px] font-bold text-white bg-red-600 px-2 py-0.5 rounded disabled:opacity-50"
+                              >
+                                {deletingId === mov.id
+                                  ? 'Estornando...'
+                                  : isLinkedSale
+                                    ? 'Confirmar estorno'
+                                    : 'Confirmar'}
+                              </button>
+                            </div>
+                          )}
                         </div>
                       )}
                     </div>

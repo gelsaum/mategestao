@@ -39,4 +39,5 @@ export interface DataRepository {
   uploadProductImage(productId: string, file: File): Promise<ProductImage>;
   deleteProductImage(productId: string, imageId: string): Promise<void>;
   setPrimaryProductImage(productId: string, imageId: string): Promise<void>;
+  updateProductDefaultProfit(productId: string, profitPercent: number | null): Promise<void>;
 }

@@ -68,6 +68,7 @@ interface RawProductRow {
   stock_qty: number;
   real_unit_cost_pyg: number | string;
   last_unit_cost_pyg?: number | string | null;
+  default_profit_percent?: number | string | null;
   created_at: string;
   updated_at: string;
 }
@@ -136,6 +137,7 @@ interface RawCashMovementRow {
   description: string;
   sale_id: string | null;
   purchase_order_id: string | null;
+  created_by_email?: string | null;
   created_at: string;
 }
 
@@ -337,6 +339,8 @@ export class SupabaseRepository implements DataRepository {
     const products: Product[] = ((productsRes.data ?? []) as RawProductRow[]).map((row) => {
       const avgCost = Number(row.real_unit_cost_pyg);
       const rawLast = row.last_unit_cost_pyg != null ? Number(row.last_unit_cost_pyg) : 0;
+      const rawDefaultProfit =
+        row.default_profit_percent != null ? Number(row.default_profit_percent) : null;
       return {
         id: row.id,
         name: row.name,
@@ -344,6 +348,8 @@ export class SupabaseRepository implements DataRepository {
         stockQty: Number(row.stock_qty),
         realUnitCostPyg: avgCost,
         lastUnitCostPyg: rawLast > 0 ? rawLast : avgCost,
+        defaultProfitPercent:
+          rawDefaultProfit != null && Number.isFinite(rawDefaultProfit) ? rawDefaultProfit : null,
         images: imagesByProduct.get(row.id) ?? [],
         createdAt: row.created_at,
         updatedAt: row.updated_at,
@@ -422,6 +428,7 @@ export class SupabaseRepository implements DataRepository {
         description: row.description,
         saleId: row.sale_id,
         purchaseOrderId: row.purchase_order_id,
+        createdByEmail: row.created_by_email ?? null,
         createdAt: row.created_at,
       })
     );
@@ -524,6 +531,34 @@ export class SupabaseRepository implements DataRepository {
     if (error) {
       throw new Error(error.message);
     }
+
+    await this.applyPurchaseProfitOverrides(input.items);
+  }
+
+  private async applyPurchaseProfitOverrides(
+    items: CreatePurchaseOrderInput['items']
+  ): Promise<void> {
+    const updates = items.filter(
+      (item) =>
+        typeof item.defaultProfitPercent === 'number' &&
+        Number.isFinite(item.defaultProfitPercent) &&
+        item.defaultProfitPercent >= 0 &&
+        item.defaultProfitPercent < 1000
+    );
+    if (updates.length === 0) return;
+
+    const now = new Date().toISOString();
+    await Promise.all(
+      updates.map((item) =>
+        this.client
+          .from('products')
+          .update({
+            default_profit_percent: Number((item.defaultProfitPercent as number).toFixed(2)),
+            updated_at: now,
+          })
+          .eq('normalized_name', normalizeProductName(item.productName))
+      )
+    );
   }
 
   async updatePurchaseOrder(orderId: string, input: CreatePurchaseOrderInput): Promise<void> {
@@ -784,6 +819,8 @@ export class SupabaseRepository implements DataRepository {
       });
       if (recalcErr) throw new Error(recalcErr.message);
     }
+
+    await this.applyPurchaseProfitOverrides(input.items);
 
     for (const oldProdId of oldQtyByProd.keys()) {
       if (newQtyByProd.has(oldProdId)) continue;
@@ -1169,5 +1206,24 @@ export class SupabaseRepository implements DataRepository {
         this.client.from('product_images').update({ sort_order: idx }).eq('id', id)
       )
     );
+  }
+
+  async updateProductDefaultProfit(productId: string, profitPercent: number | null): Promise<void> {
+    if (profitPercent !== null && (!Number.isFinite(profitPercent) || profitPercent < 0 || profitPercent >= 1000)) {
+      throw new Error('Porcentagem de lucro inválida.');
+    }
+
+    const cleanValue = profitPercent === null ? null : Number(profitPercent.toFixed(2));
+    const { error } = await this.client
+      .from('products')
+      .update({
+        default_profit_percent: cleanValue,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', productId);
+
+    if (error) {
+      throw new Error(error.message);
+    }
   }
 }

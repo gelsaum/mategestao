@@ -30,6 +30,7 @@ export interface Product {
   stockQty: number;
   realUnitCostPyg: number;
   lastUnitCostPyg: number;
+  defaultProfitPercent?: number | null;
   images: ProductImage[];
   createdAt: string;
   updatedAt: string;
@@ -85,6 +86,7 @@ export interface CreatePurchaseOrderInput {
     productName: string;
     quantity: number;
     unitPriceBrl: number;
+    defaultProfitPercent?: number | null;
   }>;
 }
 
@@ -168,6 +170,7 @@ export interface CashMovement {
   description: string;
   saleId?: string | null;
   purchaseOrderId?: string | null;
+  createdByEmail?: string | null;
   createdAt: string;
 }
 

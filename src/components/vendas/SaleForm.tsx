@@ -18,12 +18,14 @@ import {
   formatGs,
   formatRate,
   getLocalTodayIso,
+  getProductEffectiveProfitPercent,
   getProductPricingCost,
   parseDecimalInput,
+  parseExchangeRateInput,
   parseIntegerInput,
 } from '../../domain/pricing';
 import { fetchBrlToPygRate } from '../../services/exchangeRate';
-import type { CashCurrency, RaffleInputMode, SaleType } from '../../types/domain';
+import type { CashCurrency, RaffleInputMode, Sale, SaleType } from '../../types/domain';
 import { ProductPhotoModal } from '../common/ProductPhotoModal';
 import { ProductSearchSelect } from '../common/ProductSearchSelect';
 import { ProductThumb } from '../common/ProductThumb';
@@ -44,18 +46,34 @@ interface SaleFormProps {
   onComplete: () => void;
   creditPrefill?: QuotePrefillPayload | null;
   onConsumeCreditPrefill?: () => void;
+  editingSale?: Sale | null;
+  onCancelEdit?: () => void;
 }
 
 export function SaleForm({
   onComplete,
   creditPrefill,
   onConsumeCreditPrefill,
+  editingSale,
+  onCancelEdit,
 }: SaleFormProps) {
-  const { products, settings, submitSale, submitCreditAccount, showToast } = useApp();
+  const { products, settings, submitSale, editSale, submitCreditAccount, showToast } = useApp();
+
+  const reservedEditQtyByProduct = useMemo(() => {
+    const map = new Map<string, number>();
+    if (!editingSale) return map;
+    for (const item of editingSale.items) {
+      map.set(item.productId, (map.get(item.productId) ?? 0) + item.quantity);
+    }
+    return map;
+  }, [editingSale]);
 
   const availableProducts = useMemo(
-    () => products.filter((p) => p.stockQty > 0),
-    [products]
+    () =>
+      products.filter(
+        (p) => p.stockQty + (reservedEditQtyByProduct.get(p.id) ?? 0) > 0
+      ),
+    [products, reservedEditQtyByProduct]
   );
 
   const today = getLocalTodayIso();
@@ -105,7 +123,7 @@ export function SaleForm({
   const [photoModalProductId, setPhotoModalProductId] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
-  const exchangeRate = parseDecimalInput(exchangeRateRaw);
+  const exchangeRate = parseExchangeRateInput(exchangeRateRaw);
 
   const productMap = useMemo(
     () => new Map(products.map((p) => [p.id, p])),
@@ -135,7 +153,11 @@ export function SaleForm({
           lowStockNames.push(prod.name);
         }
         const pricingCost = getProductPricingCost(prod, settings.costBasis ?? 'replacement');
-        const pricing = calculateProductPricing(pricingCost, settings);
+        const effectiveProfit = getProductEffectiveProfitPercent(prod, settings.profitPercent);
+        const pricing = calculateProductPricing(pricingCost, {
+          ...settings,
+          profitPercent: effectiveProfit,
+        });
         return {
           id: `prefill-${idx}-${Date.now()}`,
           productId: prod.id,
@@ -172,6 +194,58 @@ export function SaleForm({
     onConsumeCreditPrefill?.();
   }, [creditPrefill, productMap, settings, showToast, onConsumeCreditPrefill]);
 
+  // Populate form when editing an existing sale from history
+  useEffect(() => {
+    if (!editingSale) return;
+    setSaleType(editingSale.saleType);
+    setPaymentTerm('cash');
+    setSaleDate(editingSale.saleDate);
+    setTitle(editingSale.title ?? '');
+    setExchangeRateRaw(
+      editingSale.exchangeRate && editingSale.exchangeRate >= 100
+        ? String(editingSale.exchangeRate)
+        : '1400'
+    );
+
+    if (editingSale.saleType === 'single') {
+      if (editingSale.receivedPyg > 0 && editingSale.receivedBrl > 0) {
+        setSingleCurrency('MIXED');
+        setSingleMixedPygRaw(String(Math.round(editingSale.receivedPyg)));
+        setSingleMixedBrlRaw(String(editingSale.receivedBrl));
+        setSingleBrlOverrideRaw('');
+      } else if (editingSale.receivedBrl > 0) {
+        setSingleCurrency('BRL');
+        setSingleBrlOverrideRaw(String(editingSale.receivedBrl));
+        setSingleMixedPygRaw('');
+        setSingleMixedBrlRaw('');
+      } else {
+        setSingleCurrency('PYG');
+        setSingleBrlOverrideRaw('');
+        setSingleMixedPygRaw('');
+        setSingleMixedBrlRaw('');
+      }
+    } else {
+      setRaffleInputMode(editingSale.raffleInputMode ?? 'direct');
+      setDirectPygRaw(
+        editingSale.receivedPyg > 0 ? String(Math.round(editingSale.receivedPyg)) : ''
+      );
+      setDirectBrlRaw(editingSale.receivedBrl > 0 ? String(editingSale.receivedBrl) : '');
+      setNumbersPygQtyRaw(String(editingSale.raffleNumbersQty ?? 0));
+      setNumberPricePygRaw(String(editingSale.raffleNumberPricePyg ?? 0));
+      setNumbersBrlQtyRaw(String(editingSale.raffleNumbersBrlQty ?? 0));
+      setNumberPriceBrlRaw(String(editingSale.raffleNumberPriceBrl ?? 0));
+    }
+
+    setLines(
+      editingSale.items.map((item, idx) => ({
+        id: `edit-line-${idx}-${item.id}`,
+        productId: item.productId,
+        quantity: item.quantity,
+        unitSoldPricePyg: item.unitSoldPricePyg ?? item.unitReferencePricePyg,
+      }))
+    );
+  }, [editingSale]);
+
   const usedQtyByProduct = useMemo(() => {
     const map = new Map<string, number>();
     for (const line of lines) {
@@ -184,7 +258,8 @@ export function SaleForm({
     () =>
       availableProducts.map((p) => {
         const used = usedQtyByProduct.get(p.id) ?? 0;
-        const remaining = Math.max(0, p.stockQty - used);
+        const maxAvailable = p.stockQty + (reservedEditQtyByProduct.get(p.id) ?? 0);
+        const remaining = Math.max(0, maxAvailable - used);
         return {
           id: p.id,
           name: p.name,
@@ -192,7 +267,7 @@ export function SaleForm({
           thumbnailUrl: p.images[0]?.url ?? null,
         };
       }),
-    [availableProducts, usedQtyByProduct]
+    [availableProducts, usedQtyByProduct, reservedEditQtyByProduct]
   );
 
   async function handleSuggestRate() {
@@ -229,16 +304,21 @@ export function SaleForm({
     }
 
     const alreadyUsed = usedQtyByProduct.get(product.id) ?? 0;
-    if (alreadyUsed + qty > product.stockQty) {
+    const maxAvailable = product.stockQty + (reservedEditQtyByProduct.get(product.id) ?? 0);
+    if (alreadyUsed + qty > maxAvailable) {
       showToast(
-        `Saldo insuficiente para "${product.name}". Disponível restante: ${product.stockQty - alreadyUsed} un.`,
+        `Saldo insuficiente para "${product.name}". Disponível restante: ${maxAvailable - alreadyUsed} un.`,
         'error'
       );
       return;
     }
 
     const pricingCost = getProductPricingCost(product, settings.costBasis ?? 'replacement');
-    const pricing = calculateProductPricing(pricingCost, settings);
+    const effectiveProfit = getProductEffectiveProfitPercent(product, settings.profitPercent);
+    const pricing = calculateProductPricing(pricingCost, {
+      ...settings,
+      profitPercent: effectiveProfit,
+    });
 
     setLines((prev) => {
       const existingIdx = prev.findIndex((l) => l.productId === product.id);
@@ -278,7 +358,11 @@ export function SaleForm({
         const product = productMap.get(line.productId);
         if (!product) return null;
         const pricingCost = getProductPricingCost(product, settings.costBasis ?? 'replacement');
-        const pricing = calculateProductPricing(pricingCost, settings);
+        const effectiveProfit = getProductEffectiveProfitPercent(product, settings.profitPercent);
+        const pricing = calculateProductPricing(pricingCost, {
+          ...settings,
+          profitPercent: effectiveProfit,
+        });
         return {
           ...line,
           product,
@@ -528,10 +612,14 @@ export function SaleForm({
       return;
     }
 
-    const outOfStockLine = enrichedLines.find((l) => l.quantity > l.product.stockQty);
+    const outOfStockLine = enrichedLines.find(
+      (l) => l.quantity > l.product.stockQty + (reservedEditQtyByProduct.get(l.productId) ?? 0)
+    );
     if (outOfStockLine) {
+      const maxAvailable =
+        outOfStockLine.product.stockQty + (reservedEditQtyByProduct.get(outOfStockLine.productId) ?? 0);
       showToast(
-        `Saldo insuficiente para "${outOfStockLine.product.name}" (disp: ${outOfStockLine.product.stockQty}). Registre a compra primeiro ou remova o item.`,
+        `Saldo insuficiente para "${outOfStockLine.product.name}" (disp: ${maxAvailable}). Registre a compra primeiro ou remova o item.`,
         'error'
       );
       return;
@@ -539,6 +627,11 @@ export function SaleForm({
 
     if (needsManualRate && exchangeRate <= 0) {
       showToast('Informe a cotação R$ → Gs. para converter o valor em Real.', 'error');
+      return;
+    }
+
+    if (needsManualRate && exchangeRate < 100) {
+      showToast('Cotação inválida. Informe quantos Guaranis vale R$ 1 (ex: 1400).', 'error');
       return;
     }
 
@@ -555,42 +648,48 @@ export function SaleForm({
         : singleSummary.usedRate;
 
     setSubmitting(true);
+    const salePayload = {
+      saleDate,
+      saleType,
+      title:
+        title.trim() ||
+        (saleType === 'raffle' ? 'Kit / Tapadita Chimarrão & Tereré' : 'Venda avulsa'),
+      raffleInputMode: saleType === 'raffle' ? raffleInputMode : null,
+      raffleNumbersQty:
+        saleType === 'raffle' && raffleInputMode === 'numbers'
+          ? parseIntegerInput(numbersPygQtyRaw)
+          : null,
+      raffleNumberPricePyg:
+        saleType === 'raffle' && raffleInputMode === 'numbers'
+          ? parseIntegerInput(numberPricePygRaw)
+          : null,
+      raffleNumbersBrlQty:
+        saleType === 'raffle' && raffleInputMode === 'numbers'
+          ? parseIntegerInput(numbersBrlQtyRaw)
+          : null,
+      raffleNumberPriceBrl:
+        saleType === 'raffle' && raffleInputMode === 'numbers'
+          ? parseDecimalInput(numberPriceBrlRaw)
+          : null,
+      exchangeRate: usedExchangeRate,
+      receivedPyg: activeSummary.receivedPyg,
+      receivedBrl: activeSummary.receivedBrl,
+      referenceRetailPyg: activeSummary.referenceRetailPyg,
+      totalRevenuePyg: activeSummary.totalRevenuePyg,
+      items: enrichedLines.map((l) => ({
+        productId: l.productId,
+        quantity: l.quantity,
+        unitReferencePricePyg: l.unitReferencePricePyg,
+        unitSoldPricePyg: saleType === 'single' ? l.unitSoldPricePyg : null,
+      })),
+    };
+
     try {
-      await submitSale({
-        saleDate,
-        saleType,
-        title:
-          title.trim() ||
-          (saleType === 'raffle' ? 'Kit / Tapadita Chimarrão & Tereré' : 'Venda avulsa'),
-        raffleInputMode: saleType === 'raffle' ? raffleInputMode : null,
-        raffleNumbersQty:
-          saleType === 'raffle' && raffleInputMode === 'numbers'
-            ? parseIntegerInput(numbersPygQtyRaw)
-            : null,
-        raffleNumberPricePyg:
-          saleType === 'raffle' && raffleInputMode === 'numbers'
-            ? parseIntegerInput(numberPricePygRaw)
-            : null,
-        raffleNumbersBrlQty:
-          saleType === 'raffle' && raffleInputMode === 'numbers'
-            ? parseIntegerInput(numbersBrlQtyRaw)
-            : null,
-        raffleNumberPriceBrl:
-          saleType === 'raffle' && raffleInputMode === 'numbers'
-            ? parseDecimalInput(numberPriceBrlRaw)
-            : null,
-        exchangeRate: usedExchangeRate,
-        receivedPyg: activeSummary.receivedPyg,
-        receivedBrl: activeSummary.receivedBrl,
-        referenceRetailPyg: activeSummary.referenceRetailPyg,
-        totalRevenuePyg: activeSummary.totalRevenuePyg,
-        items: enrichedLines.map((l) => ({
-          productId: l.productId,
-          quantity: l.quantity,
-          unitReferencePricePyg: l.unitReferencePricePyg,
-          unitSoldPricePyg: saleType === 'single' ? l.unitSoldPricePyg : null,
-        })),
-      });
+      if (editingSale) {
+        await editSale(editingSale.id, salePayload);
+      } else {
+        await submitSale(salePayload);
+      }
 
       setLines([]);
       setTitle('');
@@ -613,6 +712,37 @@ export function SaleForm({
       onSubmit={handleSubmit}
       className="bg-white rounded-2xl border border-stone-200/90 shadow-xs p-4 space-y-3.5"
     >
+      {editingSale && (
+        <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <p className="text-[11px] font-extrabold text-amber-950 truncate">
+              Editando: {editingSale.title || 'Venda'}
+            </p>
+            <p className="text-[10px] text-amber-800">
+              Ao salvar, estoque e Caixa serão recalculados automaticamente.
+            </p>
+          </div>
+          {onCancelEdit && (
+            <button
+              type="button"
+              onClick={() => {
+                setLines([]);
+                setTitle('');
+                setDirectPygRaw('');
+                setDirectBrlRaw('');
+                setSingleBrlOverrideRaw('');
+                setSingleMixedPygRaw('');
+                setSingleMixedBrlRaw('');
+                onCancelEdit();
+              }}
+              className="shrink-0 px-2.5 py-1 rounded-lg bg-white border border-amber-300 text-[11px] font-bold text-amber-900 hover:bg-amber-100"
+            >
+              Cancelar edição
+            </button>
+          )}
+        </div>
+      )}
+
       {/* Switch Venda Avulsa vs Kit / Sorteio */}
       <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-stone-100">
         <button
@@ -643,7 +773,7 @@ export function SaleForm({
       </div>
 
       {/* Forma de pagamento dentro da Venda Avulsa: À vista vs Prestação / Crédito */}
-      {saleType === 'single' && (
+      {saleType === 'single' && !editingSale && (
         <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-stone-100/80 border border-stone-200/70">
           <button
             type="button"
@@ -788,13 +918,26 @@ export function SaleForm({
                 <p className="text-xs font-extrabold text-stone-900 truncate">
                   {line.quantity}x {line.product.name}
                 </p>
-                <p className="text-[11px] text-stone-500 tabular-nums">
-                  Custo: {formatGs(line.unitCostPyg)} · Sugerido:{' '}
-                  {formatGs(line.unitReferencePricePyg)}
-                </p>
-                {line.quantity > line.product.stockQty && (
+                <div className="flex items-center gap-1.5 flex-wrap mt-0.5">
+                  <span className="text-[11px] text-stone-500 tabular-nums">
+                    Custo: {formatGs(line.unitCostPyg)}
+                  </span>
+                  {line.product.defaultProfitPercent != null ? (
+                    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-lilac-100 text-lilac-900 border border-lilac-200 tabular-nums">
+                      +{line.product.defaultProfitPercent}% fixa
+                    </span>
+                  ) : (
+                    <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-stone-100 text-stone-600 border border-stone-200 tabular-nums">
+                      +{settings.profitPercent}% padrão
+                    </span>
+                  )}
+                </div>
+                {line.quantity >
+                  line.product.stockQty + (reservedEditQtyByProduct.get(line.productId) ?? 0) && (
                   <p className="text-[10.5px] font-bold text-red-700 mt-0.5">
-                    Sem saldo no estoque (disp: {line.product.stockQty} un.)
+                    Sem saldo no estoque (disp:{' '}
+                    {line.product.stockQty + (reservedEditQtyByProduct.get(line.productId) ?? 0)}{' '}
+                    un.)
                   </p>
                 )}
               </div>
@@ -1327,11 +1470,13 @@ export function SaleForm({
         <span>
           {submitting
             ? 'Salvando...'
-            : isCreditMode
-              ? 'Salvar Venda Parcelada (Crédito)'
-              : saleType === 'raffle'
-                ? 'Registrar Sorteio e Baixar Estoque'
-                : 'Registrar Venda e Baixar Estoque'}
+            : editingSale
+              ? 'Salvar Alterações da Venda'
+              : isCreditMode
+                ? 'Salvar Venda Parcelada (Crédito)'
+                : saleType === 'raffle'
+                  ? 'Registrar Sorteio e Baixar Estoque'
+                  : 'Registrar Venda e Baixar Estoque'}
         </span>
         <ArrowRight className="w-4 h-4" />
       </button>

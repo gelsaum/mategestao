@@ -12,11 +12,13 @@ import {
   formatRate,
   getCurrentMonthStartIso,
   getLocalTodayIso,
+  getProductEffectiveProfitPercent,
   getProductPricingCost,
   isDateInRange,
   matchesProductSearch,
   normalizeProductName,
   parseDecimalInput,
+  parseExchangeRateInput,
   parseIntegerInput,
   roundGuarani,
 } from './pricing';
@@ -246,6 +248,14 @@ describe('currency formatters & input parsers', () => {
     expect(parseIntegerInput('')).toBe(0);
   });
 
+  test('parseExchangeRateInput handles thousand separators like 1.000 and 1.400 without dropping to 1', () => {
+    expect(parseExchangeRateInput('1.000')).toBe(1000);
+    expect(parseExchangeRateInput('1.400')).toBe(1400);
+    expect(parseExchangeRateInput('1.400,50')).toBe(1400.5);
+    expect(parseExchangeRateInput('1400.5')).toBe(1400.5);
+    expect(parseExchangeRateInput('')).toBe(0);
+  });
+
   test('selects replacement lastUnitCostPyg or weighted average realUnitCostPyg based on costBasis', () => {
     const product = { realUnitCostPyg: 110000, lastUnitCostPyg: 120000 };
     expect(getProductPricingCost(product, 'replacement')).toBe(120000);
@@ -267,5 +277,12 @@ describe('currency formatters & input parsers', () => {
     expect(matchesProductSearch(name, '   ')).toBe(true);
     expect(matchesProductSearch(name, 'branco')).toBe(false);
     expect(matchesProductSearch(name, 'valentina azul')).toBe(false);
+  });
+
+  test('getProductEffectiveProfitPercent prefers per-product percent and falls back to global setting', () => {
+    expect(getProductEffectiveProfitPercent({ defaultProfitPercent: 75 }, 40)).toBe(75);
+    expect(getProductEffectiveProfitPercent({ defaultProfitPercent: 0 }, 40)).toBe(0);
+    expect(getProductEffectiveProfitPercent({ defaultProfitPercent: null }, 40)).toBe(40);
+    expect(getProductEffectiveProfitPercent({ defaultProfitPercent: undefined }, 45)).toBe(45);
   });
 });

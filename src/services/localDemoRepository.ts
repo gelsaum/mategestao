@@ -195,6 +195,7 @@ export function createDemoSeedData(): AppDataBundle {
       description: 'Venda balcão',
       saleId: 'sale-seed-1',
       purchaseOrderId: null,
+      createdByEmail: 'admin@mategestao.app',
       createdAt: now,
     },
     {
@@ -207,6 +208,7 @@ export function createDemoSeedData(): AppDataBundle {
       description: 'Pedido inicial de reposição',
       saleId: null,
       purchaseOrderId: 'po-seed-1',
+      createdByEmail: 'admin@mategestao.app',
       createdAt: now,
     },
     {
@@ -219,6 +221,7 @@ export function createDemoSeedData(): AppDataBundle {
       description: 'Capital inicial em Real',
       saleId: null,
       purchaseOrderId: null,
+      createdByEmail: 'admin@mategestao.app',
       createdAt: now,
     },
     {
@@ -231,6 +234,7 @@ export function createDemoSeedData(): AppDataBundle {
       description: 'Fundo de troco em Guarani',
       saleId: null,
       purchaseOrderId: null,
+      createdByEmail: 'admin@mategestao.app',
       createdAt: now,
     },
   ];
@@ -303,6 +307,7 @@ export class LocalDemoRepository implements DataRepository {
           products: (parsed.products ?? []).map((p) => ({
             ...p,
             lastUnitCostPyg: p.lastUnitCostPyg > 0 ? p.lastUnitCostPyg : p.realUnitCostPyg,
+            defaultProfitPercent: p.defaultProfitPercent ?? null,
             images: Array.isArray(p.images) ? p.images : [],
           })),
           purchaseOrders: parsed.purchaseOrders ?? [],
@@ -318,6 +323,19 @@ export class LocalDemoRepository implements DataRepository {
     const seed = createDemoSeedData();
     this.writeStore(seed);
     return seed;
+  }
+
+  private getActiveUserEmail(): string {
+    try {
+      const raw = localStorage.getItem(AUTH_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as Partial<AuthUser>;
+        if (parsed.email) return parsed.email;
+      }
+    } catch {
+      // Fallback to default demo email
+    }
+    return 'admin@mategestao.app';
   }
 
   private writeStore(data: AppDataBundle): void {
@@ -415,9 +433,14 @@ export class LocalDemoRepository implements DataRepository {
     );
 
     let nextProducts = [...store.products];
-    const orderItems = allocation.items.map((calcItem) => {
+    const orderItems = allocation.items.map((calcItem, idx) => {
       const normName = normalizeProductName(calcItem.productName);
       const existingIndex = nextProducts.findIndex((p) => p.normalizedName === normName);
+      const rawProfit = input.items[idx]?.defaultProfitPercent;
+      const validProfit =
+        typeof rawProfit === 'number' && Number.isFinite(rawProfit) && rawProfit >= 0 && rawProfit < 1000
+          ? Number(rawProfit.toFixed(2))
+          : undefined;
 
       let productId: string;
       if (existingIndex === -1) {
@@ -429,6 +452,7 @@ export class LocalDemoRepository implements DataRepository {
           stockQty: calcItem.quantity,
           realUnitCostPyg: calcItem.realUnitCostPyg,
           lastUnitCostPyg: calcItem.realUnitCostPyg,
+          defaultProfitPercent: validProfit ?? null,
           images: [],
           createdAt: now,
           updatedAt: now,
@@ -448,6 +472,7 @@ export class LocalDemoRepository implements DataRepository {
           stockQty: current.stockQty + calcItem.quantity,
           realUnitCostPyg: blendedCost,
           lastUnitCostPyg: calcItem.realUnitCostPyg,
+          defaultProfitPercent: validProfit !== undefined ? validProfit : (current.defaultProfitPercent ?? null),
           updatedAt: now,
         };
         nextProducts = nextProducts.map((p, i) => (i === existingIndex ? updatedProduct : p));
@@ -490,6 +515,7 @@ export class LocalDemoRepository implements DataRepository {
             description: input.notes?.trim() || 'Compra de mercadoria (R$)',
             saleId: null,
             purchaseOrderId: orderId,
+            createdByEmail: this.getActiveUserEmail(),
             createdAt: now,
           },
           ...store.cashMovements,
@@ -571,9 +597,15 @@ export class LocalDemoRepository implements DataRepository {
     }
 
     // Resolve or create product for each new item
-    const newOrderItems = allocation.items.map((calcItem) => {
+    const newOrderItems = allocation.items.map((calcItem, idx) => {
       const cleanName = calcItem.productName.trim();
       const normName = normalizeProductName(cleanName);
+      const rawProfit = input.items[idx]?.defaultProfitPercent;
+      const validProfit =
+        typeof rawProfit === 'number' && Number.isFinite(rawProfit) && rawProfit >= 0 && rawProfit < 1000
+          ? Number(rawProfit.toFixed(2))
+          : undefined;
+
       let prod = nextProducts.find((p) => p.normalizedName === normName);
 
       if (!prod) {
@@ -584,11 +616,19 @@ export class LocalDemoRepository implements DataRepository {
           stockQty: 0,
           realUnitCostPyg: calcItem.realUnitCostPyg,
           lastUnitCostPyg: calcItem.realUnitCostPyg,
+          defaultProfitPercent: validProfit ?? null,
           images: [],
           createdAt: now,
           updatedAt: now,
         };
         nextProducts = [...nextProducts, prod];
+      } else if (validProfit !== undefined) {
+        prod = {
+          ...prod,
+          defaultProfitPercent: validProfit,
+          updatedAt: now,
+        };
+        nextProducts = nextProducts.map((p) => (p.id === prod!.id ? prod! : p));
       }
 
       return {
@@ -709,6 +749,10 @@ export class LocalDemoRepository implements DataRepository {
         description: input.notes?.trim() || 'Compra de mercadoria (R$)',
         saleId: null,
         purchaseOrderId: orderId,
+        createdByEmail:
+          existingCashIdx >= 0
+            ? (nextMovements[existingCashIdx].createdByEmail ?? this.getActiveUserEmail())
+            : this.getActiveUserEmail(),
         createdAt: existingCashIdx >= 0 ? nextMovements[existingCashIdx].createdAt : now,
       };
       if (existingCashIdx >= 0) {
@@ -816,6 +860,7 @@ export class LocalDemoRepository implements DataRepository {
                 title || (input.saleType === 'raffle' ? 'Kit / Sorteio' : 'Venda avulsa'),
               saleId,
               purchaseOrderId: null,
+              createdByEmail: this.getActiveUserEmail(),
               createdAt: now,
             },
             ...store.cashMovements,
@@ -888,6 +933,7 @@ export class LocalDemoRepository implements DataRepository {
         (isPygToBrl ? 'Conversão Gs. → R$' : 'Conversão R$ → Gs.'),
       saleId: null,
       purchaseOrderId: null,
+      createdByEmail: this.getActiveUserEmail(),
       createdAt: now,
     };
 
@@ -916,6 +962,7 @@ export class LocalDemoRepository implements DataRepository {
       description: input.description.trim() || 'Movimento manual',
       saleId: null,
       purchaseOrderId: null,
+      createdByEmail: this.getActiveUserEmail(),
       createdAt: now,
     };
 
@@ -1035,6 +1082,7 @@ export class LocalDemoRepository implements DataRepository {
               description: `Entrada crédito: ${account.customerName}`,
               saleId: null,
               purchaseOrderId: null,
+              createdByEmail: this.getActiveUserEmail(),
               createdAt: now,
             },
             ...store.cashMovements,
@@ -1097,6 +1145,7 @@ export class LocalDemoRepository implements DataRepository {
           description: `Parcela ${foundInstallment.installmentNumber}/${foundAccount.installmentsCount} — ${foundAccount.customerName}`,
           saleId: null,
           purchaseOrderId: null,
+          createdByEmail: this.getActiveUserEmail(),
           createdAt: now,
         },
         ...nextMovements,
@@ -1301,6 +1350,33 @@ export class LocalDemoRepository implements DataRepository {
         ? {
             ...p,
             images: reordered,
+            updatedAt: new Date().toISOString(),
+          }
+        : p
+    );
+
+    this.writeStore({
+      ...store,
+      products: nextProducts,
+    });
+  }
+
+  async updateProductDefaultProfit(productId: string, profitPercent: number | null): Promise<void> {
+    if (profitPercent !== null && (!Number.isFinite(profitPercent) || profitPercent < 0 || profitPercent >= 1000)) {
+      throw new Error('Porcentagem de lucro inválida.');
+    }
+
+    const store = this.readStore();
+    if (!store.products.some((p) => p.id === productId)) {
+      throw new Error('Produto não encontrado.');
+    }
+
+    const cleanValue = profitPercent === null ? null : Number(profitPercent.toFixed(2));
+    const nextProducts = store.products.map((p) =>
+      p.id === productId
+        ? {
+            ...p,
+            defaultProfitPercent: cleanValue,
             updatedAt: new Date().toISOString(),
           }
         : p

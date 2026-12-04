@@ -9,6 +9,7 @@ import {
   getLocalTodayIso,
   isDateInRange,
 } from '../../domain/pricing';
+import type { Sale } from '../../types/domain';
 import { CreditoView } from '../orcamento/CreditoView';
 import type { QuotePrefillPayload } from '../orcamento/OrcamentoView';
 import { SaleForm } from './SaleForm';
@@ -34,6 +35,7 @@ export function VendasTab({
   const { sales, creditSummary, removeSale } = useApp();
   const [section, setSection] = useState<VendasSection>(requestedSection ?? 'vendas');
   const [showForm, setShowForm] = useState(true);
+  const [editingSale, setEditingSale] = useState<Sale | null>(null);
   const [filter, setFilter] = useState<SaleFilter>('all');
 
   const [periodPreset, setPeriodPreset] = useState<PeriodPreset>('month');
@@ -277,7 +279,11 @@ export function VendasTab({
             <SaleForm
               creditPrefill={creditPrefill}
               onConsumeCreditPrefill={onConsumeCreditPrefill}
-              onComplete={() => {}}
+              editingSale={editingSale}
+              onCancelEdit={() => setEditingSale(null)}
+              onComplete={() => {
+                setEditingSale(null);
+              }}
             />
           )}
 
@@ -318,7 +324,25 @@ export function VendasTab({
             ) : (
               <div className="space-y-2.5">
                 {filteredSales.map((sale) => (
-                  <SaleHistoryCard key={sale.id} sale={sale} onDelete={removeSale} />
+                  <SaleHistoryCard
+                    key={sale.id}
+                    sale={sale}
+                    onEdit={(selectedSale) => {
+                      setEditingSale(selectedSale);
+                      setShowForm(true);
+                      try {
+                        window.scrollTo({ top: 0, behavior: 'smooth' });
+                      } catch {
+                        // Ignore in non-browser environments
+                      }
+                    }}
+                    onDelete={(saleId) => {
+                      if (editingSale?.id === saleId) {
+                        setEditingSale(null);
+                      }
+                      return removeSale(saleId);
+                    }}
+                  />
                 ))}
               </div>
             )}
