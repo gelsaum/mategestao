@@ -47,10 +47,10 @@ export function PurchaseHistoryCard({ order, onEdit }: PurchaseHistoryCardProps)
         <div className="flex items-center gap-2 shrink-0">
           <div className="text-right">
             <p className="text-xs font-extrabold text-stone-900 tabular-nums">
-              {formatGs(order.totalCostPyg)}
+              {formatBrl(order.merchandiseTotalBrl + order.freightBrl)}
             </p>
             <p className="text-[10px] text-stone-500 tabular-nums">
-              {formatBrl(order.merchandiseTotalBrl + order.freightBrl)}
+              {formatGs(order.totalCostPyg)}
             </p>
           </div>
           {expanded ? (
@@ -66,38 +66,50 @@ export function PurchaseHistoryCard({ order, onEdit }: PurchaseHistoryCardProps)
           {order.notes && (
             <p className="text-[11px] text-stone-600 italic">Obs.: {order.notes}</p>
           )}
-          {order.items.map((item) => (
-            <div
-              key={item.id}
-              className="p-2.5 rounded-xl bg-white border border-stone-200/80 space-y-1.5"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-bold text-stone-900 truncate">
-                  {item.quantity}x {item.productName}
-                </span>
-                <span className="text-[10px] font-semibold text-stone-500 tabular-nums shrink-0">
-                  {formatBrl(item.unitPriceBrl)}/un. · Rateio {item.sharePercent.toFixed(1)}%
-                </span>
-              </div>
-              <div className="grid grid-cols-2 gap-1.5 text-[11px]">
-                <div className="bg-emerald-50/80 rounded-lg px-2.5 py-1 border border-emerald-200/70">
-                  <span className="block text-[10px] text-emerald-800 font-semibold">
-                    Custo Real Un.
+          {order.items.map((item) => {
+            const itemTotalBrl = item.unitPriceBrl * item.quantity + item.allocatedFreightBrl;
+            const realUnitCostBrl =
+              item.quantity > 0 ? itemTotalBrl / item.quantity : item.unitPriceBrl;
+
+            return (
+              <div
+                key={item.id}
+                className="p-2.5 rounded-xl bg-white border border-stone-200/80 space-y-1.5"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-stone-900 truncate">
+                    {item.quantity}x {item.productName}
                   </span>
-                  <span className="font-extrabold text-[#4A6128] tabular-nums">
-                    {formatGs(item.realUnitCostPyg)}
+                  <span className="text-[10px] font-semibold text-stone-500 tabular-nums shrink-0">
+                    {formatBrl(item.unitPriceBrl)}/un. · Rateio {item.sharePercent.toFixed(1)}%
                   </span>
                 </div>
-                <div className="bg-stone-50 rounded-lg px-2.5 py-1 border border-stone-200/60">
-                  <span className="block text-[10px] text-stone-500">Total do Item</span>
-                  <span className="font-bold text-stone-800 tabular-nums">
-                    {formatGs(item.realUnitCostPyg * item.quantity)} · Frete{' '}
-                    {formatBrl(item.allocatedFreightBrl)}
-                  </span>
+                <div className="grid grid-cols-2 gap-1.5 text-[11px]">
+                  <div className="bg-emerald-50/80 rounded-lg px-2.5 py-1.5 border border-emerald-200/70">
+                    <span className="block text-[10px] text-emerald-800 font-semibold">
+                      Custo Real Un.
+                    </span>
+                    <span className="block text-sm font-extrabold text-[#4A6128] tabular-nums leading-tight">
+                      {formatBrl(realUnitCostBrl)}
+                    </span>
+                    <span className="block text-[10px] text-emerald-800/80 tabular-nums mt-0.5">
+                      {formatGs(item.realUnitCostPyg)}
+                    </span>
+                  </div>
+                  <div className="bg-stone-50 rounded-lg px-2.5 py-1.5 border border-stone-200/60">
+                    <span className="block text-[10px] text-stone-500">Total do Item</span>
+                    <span className="block text-sm font-extrabold text-stone-900 tabular-nums leading-tight">
+                      {formatBrl(itemTotalBrl)}
+                    </span>
+                    <span className="block text-[10px] text-stone-500 tabular-nums mt-0.5">
+                      {formatGs(item.realUnitCostPyg * item.quantity)} · Frete{' '}
+                      {formatBrl(item.allocatedFreightBrl)}
+                    </span>
+                  </div>
                 </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
 
           <div className="flex justify-end pt-1">
             <button

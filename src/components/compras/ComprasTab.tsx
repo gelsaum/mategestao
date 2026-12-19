@@ -581,15 +581,21 @@ export function ComprasTab() {
                         <span className="block text-[10px] text-emerald-800 font-semibold">
                           Custo Real Un.
                         </span>
-                        <span className="text-sm font-extrabold text-[#4A6128] tabular-nums">
+                        <span className="block text-sm font-extrabold text-[#4A6128] tabular-nums leading-tight">
+                          {formatBrl(item.realUnitCostBrl)}
+                        </span>
+                        <span className="block text-[10px] text-emerald-800/80 tabular-nums mt-0.5">
                           {formatGs(item.realUnitCostPyg)}
                         </span>
                       </div>
                       <div className="bg-stone-50 rounded-lg px-2.5 py-1.5 border border-stone-200/70">
                         <span className="block text-[10px] text-stone-500">Total do Item</span>
-                        <span className="font-bold text-stone-900 tabular-nums">
-                          {formatGs(item.realUnitCostPyg * item.quantity)} ·{' '}
+                        <span className="block text-sm font-extrabold text-stone-900 tabular-nums leading-tight">
                           {formatBrl(item.lineSubtotalBrl + item.allocatedFreightBrl)}
+                        </span>
+                        <span className="block text-[10px] text-stone-500 tabular-nums mt-0.5">
+                          {formatGs(item.realUnitCostPyg * item.quantity)} · Frete{' '}
+                          {formatBrl(item.allocatedFreightBrl)}
                         </span>
                       </div>
                     </div>
