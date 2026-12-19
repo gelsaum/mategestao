@@ -1,15 +1,21 @@
 import { Check, PlusCircle, Search } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { matchesProductSearch, normalizeProductName } from '../../domain/pricing';
+import { formatBrl, matchesProductSearch, normalizeProductName } from '../../domain/pricing';
 import type { Product } from '../../types/domain';
 
 interface ProductComboboxProps {
   products: Product[];
+  avgCostBrlByProduct?: Map<string, number>;
   value: string;
   onChange: (name: string) => void;
 }
 
-export function ProductCombobox({ products, value, onChange }: ProductComboboxProps) {
+export function ProductCombobox({
+  products,
+  avgCostBrlByProduct,
+  value,
+  onChange,
+}: ProductComboboxProps) {
   const [open, setOpen] = useState(false);
 
   const normalizedValue = normalizeProductName(value);
@@ -37,9 +43,14 @@ export function ProductCombobox({ products, value, onChange }: ProductComboboxPr
           Produto (existente ou novo)
         </label>
         {exactMatch ? (
-          <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200">
+          <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 tabular-nums">
             <Check className="w-3 h-3" />
-            Em estoque: {exactMatch.stockQty} un.
+            <span>
+              Em estoque: {exactMatch.stockQty} un.
+              {(avgCostBrlByProduct?.get(exactMatch.id) ?? 0) > 0
+                ? ` · Méd: ${formatBrl(avgCostBrlByProduct!.get(exactMatch.id)!)}`
+                : ''}
+            </span>
           </span>
         ) : showNewHint ? (
           <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200">
@@ -100,6 +111,9 @@ export function ProductCombobox({ products, value, onChange }: ProductComboboxPr
               </div>
               <span className="text-[11px] font-medium text-stone-500 shrink-0 tabular-nums">
                 Saldo: {product.stockQty}
+                {(avgCostBrlByProduct?.get(product.id) ?? 0) > 0
+                  ? ` · Méd: ${formatBrl(avgCostBrlByProduct!.get(product.id)!)}`
+                  : ''}
               </span>
             </button>
           ))}

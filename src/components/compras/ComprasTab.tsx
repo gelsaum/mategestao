@@ -11,6 +11,7 @@ import {
 import { useMemo, useState, type FormEvent } from 'react';
 import { useApp } from '../../context/AppContext';
 import {
+  buildProductAverageCostBrlMap,
   calculatePurchaseAllocation,
   formatBrl,
   formatGs,
@@ -92,6 +93,11 @@ export function ComprasTab() {
     [products]
   );
 
+  const avgCostBrlByProduct = useMemo(
+    () => buildProductAverageCostBrlMap(products, purchaseOrders),
+    [products, purchaseOrders]
+  );
+
   function resetForm() {
     setEditingOrderId(null);
     setEditingOriginalDate('');
@@ -145,12 +151,14 @@ export function ComprasTab() {
   async function handleSuggestRate() {
     setFetchingRate(true);
     try {
-      const quote = await fetchBrlToPygRate();
+      const quote = await fetchBrlToPygRate({ side: 'sell' });
       setExchangeRateRaw(String(quote.rate));
-      setRateInfo(
-        `Cotação atual (${quote.source}): 1 R$ = ${quote.rate.toLocaleString('pt-BR')} Gs.`
-      );
-      showToast(`Cotação sugerida: ${quote.rate.toLocaleString('pt-BR')} Gs.`, 'info');
+      const detail =
+        quote.buyRate != null && quote.sellRate != null
+          ? `Venda: ${quote.sellRate.toLocaleString('pt-BR')} Gs. · Compra: ${quote.buyRate.toLocaleString('pt-BR')} Gs.`
+          : `1 R$ = ${quote.rate.toLocaleString('pt-BR')} Gs.`;
+      setRateInfo(`${quote.source}: ${detail}`);
+      showToast(`Cotação (Venda): ${quote.rate.toLocaleString('pt-BR')} Gs.`, 'info');
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Erro ao consultar câmbio.';
       showToast(msg, 'error');
@@ -399,6 +407,7 @@ export function ComprasTab() {
 
             <ProductCombobox
               products={products}
+              avgCostBrlByProduct={avgCostBrlByProduct}
               value={itemName}
               onChange={(nextName) => {
                 setItemName(nextName);

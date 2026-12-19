@@ -231,9 +231,14 @@ export function OrcamentoView({ onSendToSale }: OrcamentoViewProps) {
   async function handleSuggestRate() {
     setFetchingRate(true);
     try {
-      const quote = await fetchBrlToPygRate();
+      const quote = await fetchBrlToPygRate({ side: 'buy' });
       setExchangeRateRaw(String(quote.rate));
-      showToast(`Cotação sugerida: ${quote.rate.toLocaleString('pt-BR')} Gs.`, 'info');
+      const suffix =
+        quote.sellRate != null ? ` (Venda: ${quote.sellRate.toLocaleString('pt-BR')} Gs.)` : '';
+      showToast(
+        `${quote.source} · Compra: ${quote.rate.toLocaleString('pt-BR')} Gs.${suffix}`,
+        'info'
+      );
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Erro ao consultar câmbio.', 'error');
     } finally {

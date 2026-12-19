@@ -1,7 +1,13 @@
-import { Camera, Package, Percent, Search, X } from 'lucide-react';
+import { Camera, Package, Pencil, Percent, Search, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useApp } from '../../context/AppContext';
-import { formatGs, matchesProductSearch, parseDecimalInput } from '../../domain/pricing';
+import {
+  buildProductAverageCostBrlMap,
+  formatBrl,
+  formatGs,
+  matchesProductSearch,
+  parseDecimalInput,
+} from '../../domain/pricing';
 import { MAX_PRODUCT_IMAGES } from '../../domain/productImages';
 import { ProductPhotoModal } from '../common/ProductPhotoModal';
 import { ProductThumb } from '../common/ProductThumb';
@@ -9,17 +15,42 @@ import { ProductThumb } from '../common/ProductThumb';
 type StockFilter = 'all' | 'in_stock' | 'zero';
 
 export function EstoqueTab() {
-  const { products, settings, saveProductDefaultProfit, showToast } = useApp();
+  const { products, purchaseOrders, settings, saveProductDefaultProfit, renameProduct, showToast } =
+    useApp();
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<StockFilter>('all');
   const [photoModalProductId, setPhotoModalProductId] = useState<string | null>(null);
   const [editingProfitProductId, setEditingProfitProductId] = useState<string | null>(null);
   const [profitDraftRaw, setProfitDraftRaw] = useState('');
   const [savingProfitId, setSavingProfitId] = useState<string | null>(null);
+  const [editingNameProductId, setEditingNameProductId] = useState<string | null>(null);
+  const [nameDraft, setNameDraft] = useState('');
+  const [savingNameId, setSavingNameId] = useState<string | null>(null);
+
+  async function handleSaveName(productId: string) {
+    if (!nameDraft.trim()) {
+      showToast('Informe um nome válido para o produto.', 'error');
+      return;
+    }
+    setSavingNameId(productId);
+    try {
+      await renameProduct(productId, nameDraft);
+      setEditingNameProductId(null);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Erro ao renomear produto.', 'error');
+    } finally {
+      setSavingNameId(null);
+    }
+  }
 
   const photoModalProduct = useMemo(
     () => products.find((p) => p.id === photoModalProductId) ?? null,
     [products, photoModalProductId]
+  );
+
+  const avgCostBrlByProduct = useMemo(
+    () => buildProductAverageCostBrlMap(products, purchaseOrders),
+    [products, purchaseOrders]
   );
 
   const summary = useMemo(() => {
@@ -152,22 +183,75 @@ export function EstoqueTab() {
                       showEmptyCamera
                       onClick={() => setPhotoModalProductId(product.id)}
                     />
-                    <div className="min-w-0 space-y-1">
-                      <h3 className="text-sm font-extrabold text-stone-900 leading-snug">
-                        {product.name}
-                      </h3>
-                      <button
-                        type="button"
-                        onClick={() => setPhotoModalProductId(product.id)}
-                        className="inline-flex items-center gap-1 text-[10.5px] font-bold text-[#4A6128] hover:underline"
-                      >
-                        <Camera className="w-3 h-3" />
-                        <span>
-                          {product.images.length > 0
-                            ? `Fotos (${product.images.length}/${MAX_PRODUCT_IMAGES})`
-                            : 'Adicionar foto'}
-                        </span>
-                      </button>
+                    <div className="min-w-0 space-y-1 flex-1">
+                      {editingNameProductId === product.id ? (
+                        <div className="space-y-1.5">
+                          <input
+                            type="text"
+                            aria-label={`Novo nome de ${product.name}`}
+                            value={nameDraft}
+                            onChange={(e) => setNameDraft(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                e.preventDefault();
+                                void handleSaveName(product.id);
+                              } else if (e.key === 'Escape') {
+                                setEditingNameProductId(null);
+                              }
+                            }}
+                            className="w-full h-8 px-2.5 rounded-lg border border-stone-300 bg-white text-xs font-bold text-stone-900 focus:outline-none focus:ring-2 focus:ring-[#4A6128]"
+                          />
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              disabled={savingNameId === product.id}
+                              onClick={() => void handleSaveName(product.id)}
+                              className="h-7 px-2.5 rounded-lg bg-[#4A6128] hover:bg-[#3B4E20] text-white text-[10.5px] font-bold disabled:opacity-50"
+                            >
+                              {savingNameId === product.id ? 'Salvando...' : 'Salvar nome'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setEditingNameProductId(null)}
+                              className="h-7 px-2 rounded-lg border border-stone-200 text-stone-600 hover:bg-stone-100 text-[10.5px] font-semibold"
+                            >
+                              Cancelar
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <>
+                          <h3 className="text-sm font-extrabold text-stone-900 leading-snug">
+                            {product.name}
+                          </h3>
+                          <div className="flex items-center gap-3 flex-wrap">
+                            <button
+                              type="button"
+                              onClick={() => setPhotoModalProductId(product.id)}
+                              className="inline-flex items-center gap-1 text-[10.5px] font-bold text-[#4A6128] hover:underline"
+                            >
+                              <Camera className="w-3 h-3" />
+                              <span>
+                                {product.images.length > 0
+                                  ? `Fotos (${product.images.length}/${MAX_PRODUCT_IMAGES})`
+                                  : 'Adicionar foto'}
+                              </span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingNameProductId(product.id);
+                                setNameDraft(product.name);
+                              }}
+                              aria-label={`Editar nome de ${product.name}`}
+                              className="inline-flex items-center gap-1 text-[10.5px] font-bold text-stone-600 hover:text-stone-900 hover:underline"
+                            >
+                              <Pencil className="w-3 h-3" />
+                              <span>Editar nome</span>
+                            </button>
+                          </div>
+                        </>
+                      )}
                     </div>
                   </div>
                   <span
@@ -186,6 +270,11 @@ export function EstoqueTab() {
                     <span className="text-lg font-extrabold text-[#4A6128] tabular-nums leading-tight">
                       {formatGs(product.realUnitCostPyg)}
                     </span>
+                    {(avgCostBrlByProduct.get(product.id) ?? 0) > 0 && (
+                      <span className="block text-[11px] font-bold text-stone-600 tabular-nums mt-0.5">
+                        Média: {formatBrl(avgCostBrlByProduct.get(product.id)!)}
+                      </span>
+                    )}
                   </div>
 
                   <div className="text-right">

@@ -1387,4 +1387,43 @@ export class LocalDemoRepository implements DataRepository {
       products: nextProducts,
     });
   }
+
+  async renameProduct(productId: string, nextName: string): Promise<void> {
+    const cleanName = nextName.trim().replace(/\s+/g, ' ');
+    if (!cleanName) {
+      throw new Error('Informe um nome válido para o produto.');
+    }
+
+    const store = this.readStore();
+    if (!store.products.some((p) => p.id === productId)) {
+      throw new Error('Produto não encontrado.');
+    }
+
+    const norm = normalizeProductName(cleanName);
+    if (store.products.some((p) => p.id !== productId && p.normalizedName === norm)) {
+      throw new Error('Já existe outro produto cadastrado com esse nome.');
+    }
+
+    const now = new Date().toISOString();
+    this.writeStore({
+      ...store,
+      products: store.products.map((p) =>
+        p.id === productId
+          ? { ...p, name: cleanName, normalizedName: norm, updatedAt: now }
+          : p
+      ),
+      purchaseOrders: store.purchaseOrders.map((order) => ({
+        ...order,
+        items: order.items.map((item) =>
+          item.productId === productId ? { ...item, productName: cleanName } : item
+        ),
+      })),
+      sales: store.sales.map((sale) => ({
+        ...sale,
+        items: sale.items.map((item) =>
+          item.productId === productId ? { ...item, productName: cleanName } : item
+        ),
+      })),
+    });
+  }
 }

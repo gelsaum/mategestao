@@ -75,6 +75,7 @@ interface AppContextValue {
   removeProductImage: (productId: string, imageId: string) => Promise<void>;
   makePrimaryProductImage: (productId: string, imageId: string) => Promise<void>;
   saveProductDefaultProfit: (productId: string, profitPercent: number | null) => Promise<void>;
+  renameProduct: (productId: string, nextName: string) => Promise<void>;
   showToast: (text: string, type?: ToastMessage['type']) => void;
   clearToast: () => void;
 }
@@ -399,6 +400,15 @@ export function AppProvider({ children, repository = dataRepository }: AppProvid
     [repository, refreshData, showToast]
   );
 
+  const renameProduct = useCallback(
+    async (productId: string, nextName: string) => {
+      await repository.renameProduct(productId, nextName);
+      await refreshData();
+      showToast('Nome do produto atualizado!');
+    },
+    [repository, refreshData, showToast]
+  );
+
   const creditSummary = useMemo(
     () => summarizeCreditAlerts(creditAccounts),
     [creditAccounts]
@@ -441,6 +451,7 @@ export function AppProvider({ children, repository = dataRepository }: AppProvid
       removeProductImage,
       makePrimaryProductImage,
       saveProductDefaultProfit,
+      renameProduct,
       showToast,
       clearToast,
     }),
@@ -480,6 +491,7 @@ export function AppProvider({ children, repository = dataRepository }: AppProvid
       removeProductImage,
       makePrimaryProductImage,
       saveProductDefaultProfit,
+      renameProduct,
       showToast,
       clearToast,
     ]

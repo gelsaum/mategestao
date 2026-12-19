@@ -5,6 +5,7 @@ import type {
   Product,
   PurchaseItemCalculated,
   PurchaseItemDraft,
+  PurchaseOrder,
   RaffleInputMode,
   RoundingStep,
 } from '../types/domain';
@@ -264,6 +265,59 @@ export function calculateWeightedAverageCost(
   const totalStock = currentStock + addedQty;
   const totalCost = currentStock * currentUnitCostPyg + addedQty * addedUnitCostPyg;
   return Math.round(totalCost / totalStock);
+}
+
+/**
+ * Computes each product's weighted-average unit cost in BRL (including allocated freight)
+ * from purchase history, using remaining stock quantity (or latest cost if stock is 0).
+ */
+export function buildProductAverageCostBrlMap(
+  products: Array<Pick<Product, 'id' | 'stockQty'>>,
+  purchaseOrders: PurchaseOrder[]
+): Map<string, number> {
+  const sortedOrders = [...purchaseOrders].sort((a, b) => {
+    const byDate = b.purchaseDate.localeCompare(a.purchaseDate);
+    return byDate !== 0 ? byDate : b.createdAt.localeCompare(a.createdAt);
+  });
+
+  const entriesByProduct = new Map<string, Array<{ qty: number; unitCostBrl: number }>>();
+  for (const order of sortedOrders) {
+    for (const item of order.items) {
+      if (item.quantity <= 0) continue;
+      const unitCostBrl =
+        (item.unitPriceBrl * item.quantity + item.allocatedFreightBrl) / item.quantity;
+      const list = entriesByProduct.get(item.productId) ?? [];
+      list.push({ qty: item.quantity, unitCostBrl });
+      entriesByProduct.set(item.productId, list);
+    }
+  }
+
+  const result = new Map<string, number>();
+  for (const product of products) {
+    const entries = entriesByProduct.get(product.id);
+    if (!entries || entries.length === 0) continue;
+
+    if (product.stockQty <= 0) {
+      result.set(product.id, Number(entries[0].unitCostBrl.toFixed(2)));
+      continue;
+    }
+
+    let remaining = product.stockQty;
+    let weightedSum = 0;
+    let weightedQty = 0;
+    for (const entry of entries) {
+      if (remaining <= 0) break;
+      const take = Math.min(entry.qty, remaining);
+      weightedSum += take * entry.unitCostBrl;
+      weightedQty += take;
+      remaining -= take;
+    }
+
+    const avg = weightedQty > 0 ? weightedSum / weightedQty : entries[0].unitCostBrl;
+    result.set(product.id, Number(avg.toFixed(2)));
+  }
+
+  return result;
 }
 
 export interface RaffleSummaryResult {

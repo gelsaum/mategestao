@@ -1226,4 +1226,49 @@ export class SupabaseRepository implements DataRepository {
       throw new Error(error.message);
     }
   }
+
+  async renameProduct(productId: string, nextName: string): Promise<void> {
+    const cleanName = nextName.trim().replace(/\s+/g, ' ');
+    if (!cleanName) {
+      throw new Error('Informe um nome válido para o produto.');
+    }
+
+    const norm = normalizeProductName(cleanName);
+    const { data: conflict, error: checkErr } = await this.client
+      .from('products')
+      .select('id')
+      .eq('normalized_name', norm)
+      .neq('id', productId)
+      .maybeSingle();
+
+    if (checkErr) {
+      throw new Error(checkErr.message);
+    }
+    if (conflict) {
+      throw new Error('Já existe outro produto cadastrado com esse nome.');
+    }
+
+    const now = new Date().toISOString();
+    const { error: prodErr } = await this.client
+      .from('products')
+      .update({ name: cleanName, updated_at: now })
+      .eq('id', productId);
+    if (prodErr) {
+      throw new Error(prodErr.message);
+    }
+
+    const [{ error: piErr }, { error: siErr }] = await Promise.all([
+      this.client
+        .from('purchase_items')
+        .update({ product_name: cleanName })
+        .eq('product_id', productId),
+      this.client
+        .from('sale_items')
+        .update({ product_name: cleanName })
+        .eq('product_id', productId),
+    ]);
+
+    if (piErr) throw new Error(piErr.message);
+    if (siErr) throw new Error(siErr.message);
+  }
 }
