@@ -1,6 +1,7 @@
 import { Calculator, Check, LogOut, SlidersHorizontal } from 'lucide-react';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useApp } from '../../context/AppContext';
+import { useConfirm } from '../../context/ConfirmContext';
 import {
   calculateProductPricing,
   formatGs,
@@ -19,6 +20,7 @@ const ROUNDING_OPTIONS: Array<{ value: RoundingStep; label: string; hint: string
 
 export function ConfigTab() {
   const { settings, user, repoMode, saveSettings, signOut, showToast } = useApp();
+  const confirm = useConfirm();
 
   const [profitPercentRaw, setProfitPercentRaw] = useState(String(settings.profitPercent));
   const [pricingMode, setPricingMode] = useState<PricingMode>(settings.pricingMode);
@@ -62,6 +64,15 @@ export function ConfigTab() {
       showToast('Na Margem sobre venda, o percentual deve ser menor que 100%.', 'error');
       return;
     }
+
+    const ok = await confirm({
+      title: 'Salvar configurações?',
+      message:
+        'Tem certeza que deseja salvar os parâmetros de precificação e recalcular os preços?',
+      confirmLabel: 'Sim, salvar',
+      variant: 'primary',
+    });
+    if (!ok) return;
 
     setSaving(true);
     try {
@@ -337,7 +348,15 @@ export function ConfigTab() {
 
         <button
           type="button"
-          onClick={() => void signOut()}
+          onClick={async () => {
+            const ok = await confirm({
+              title: 'Sair da conta?',
+              message: 'Tem certeza que deseja sair da sua conta?',
+              confirmLabel: 'Sim, sair',
+              variant: 'danger',
+            });
+            if (ok) void signOut();
+          }}
           className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-stone-300 text-xs font-bold text-stone-700 hover:bg-stone-100 shrink-0"
         >
           <LogOut className="w-3.5 h-3.5" />

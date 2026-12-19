@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { useMemo, useState, type FormEvent } from 'react';
 import { useApp } from '../../context/AppContext';
+import { useConfirm } from '../../context/ConfirmContext';
 import {
   buildProductAverageCostBrlMap,
   calculatePurchaseAllocation,
@@ -49,6 +50,7 @@ export function ComprasTab() {
     editPurchaseOrder,
     showToast,
   } = useApp();
+  const confirm = useConfirm();
 
   const [editingOrderId, setEditingOrderId] = useState<string | null>(null);
   const [editingOriginalDate, setEditingOriginalDate] = useState<string>('');
@@ -218,7 +220,14 @@ export function ComprasTab() {
     );
   }
 
-  function handleRemoveDraftItem(id: string) {
+  async function handleRemoveDraftItem(id: string, productName: string) {
+    const ok = await confirm({
+      title: 'Remover item?',
+      message: `Tem certeza que deseja remover "${productName}" do pedido?`,
+      confirmLabel: 'Sim, remover',
+      variant: 'danger',
+    });
+    if (!ok) return;
     setDraftItems((prev) => prev.filter((item) => item.id !== id));
   }
 
@@ -264,6 +273,24 @@ export function ComprasTab() {
         };
       }),
     };
+
+    const ok = await confirm(
+      editingOrderId
+        ? {
+            title: 'Salvar alterações do pedido?',
+            message: 'Tem certeza que deseja salvar as alterações neste pedido de compra?',
+            confirmLabel: 'Sim, salvar',
+            variant: 'primary',
+          }
+        : {
+            title: 'Registrar compra?',
+            message:
+              'Tem certeza que deseja registrar este pedido de compra e dar entrada no estoque?',
+            confirmLabel: 'Sim, registrar',
+            variant: 'primary',
+          }
+    );
+    if (!ok) return;
 
     setSubmitting(true);
     try {
@@ -315,7 +342,16 @@ export function ComprasTab() {
           {editingOrderId && (
             <button
               type="button"
-              onClick={resetForm}
+              onClick={async () => {
+                const ok = await confirm({
+                  title: 'Cancelar edição?',
+                  message:
+                    'Tem certeza que deseja cancelar a edição? As alterações não salvas serão perdidas.',
+                  confirmLabel: 'Sim, cancelar',
+                  variant: 'danger',
+                });
+                if (ok) resetForm();
+              }}
               className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-stone-100 hover:bg-stone-200 text-stone-700 text-[11px] font-bold"
             >
               <X className="w-3.5 h-3.5" />
@@ -577,7 +613,7 @@ export function ComprasTab() {
 
                       <button
                         type="button"
-                        onClick={() => handleRemoveDraftItem(item.id)}
+                        onClick={() => void handleRemoveDraftItem(item.id, item.productName)}
                         aria-label={`Remover ${item.productName}`}
                         className="p-1.5 rounded-lg text-stone-400 hover:text-red-600 hover:bg-red-50 transition-colors"
                       >

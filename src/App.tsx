@@ -12,6 +12,7 @@ import {
 } from './components/orcamento/OrcamentoView';
 import { VendasTab, type VendasSection } from './components/vendas/VendasTab';
 import { AppProvider, useApp } from './context/AppContext';
+import { ConfirmProvider } from './context/ConfirmContext';
 import type { DataRepository } from './services/repository';
 import type { AppTab } from './types/domain';
 
@@ -81,7 +82,9 @@ interface AppProps {
 export function App({ repository }: AppProps) {
   return (
     <AppProvider repository={repository}>
-      <AppContent />
+      <ConfirmProvider>
+        <AppContent />
+      </ConfirmProvider>
     </AppProvider>
   );
 }

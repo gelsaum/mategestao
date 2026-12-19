@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { useApp } from '../../context/AppContext';
+import { useConfirm } from '../../context/ConfirmContext';
 import {
   downloadProductImage,
   MAX_PRODUCT_IMAGES,
@@ -31,6 +32,7 @@ export function ProductPhotoModal({ product, onClose }: ProductPhotoModalProps) 
     makePrimaryProductImage,
     showToast,
   } = useApp();
+  const confirm = useConfirm();
 
   const [activeIndex, setActiveIndex] = useState(0);
   const [busyAction, setBusyAction] = useState<string | null>(null);
@@ -115,6 +117,13 @@ export function ProductPhotoModal({ product, onClose }: ProductPhotoModalProps) 
 
   async function handleSetPrimary() {
     if (!product || !activeImage || safeIndex === 0) return;
+    const ok = await confirm({
+      title: 'Definir como capa?',
+      message: `Tem certeza que deseja usar esta foto como capa de "${product.name}"?`,
+      confirmLabel: 'Sim, definir',
+      variant: 'primary',
+    });
+    if (!ok) return;
     setBusyAction('primary');
     try {
       await makePrimaryProductImage(product.id, activeImage.id);
@@ -128,6 +137,13 @@ export function ProductPhotoModal({ product, onClose }: ProductPhotoModalProps) 
 
   async function handleDelete() {
     if (!product || !activeImage) return;
+    const ok = await confirm({
+      title: 'Excluir foto?',
+      message: `Tem certeza que deseja excluir esta foto de "${product.name}"?`,
+      confirmLabel: 'Sim, excluir',
+      variant: 'danger',
+    });
+    if (!ok) return;
     setBusyAction('delete');
     try {
       await removeProductImage(product.id, activeImage.id);

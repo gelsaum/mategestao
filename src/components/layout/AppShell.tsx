@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useApp } from '../../context/AppContext';
+import { useConfirm } from '../../context/ConfirmContext';
 import type { AppTab } from '../../types/domain';
 
 interface AppShellProps {
@@ -54,6 +55,7 @@ export function AppShell({
     refreshData,
     signOut,
   } = useApp();
+  const confirm = useConfirm();
   const currentTab = TAB_ITEMS.find((t) => t.id === activeTab) ?? TAB_ITEMS[0];
 
   const hasOverdue = creditSummary.overdueCount > 0;
@@ -111,7 +113,15 @@ export function AppShell({
             {user && (
               <button
                 type="button"
-                onClick={() => void signOut()}
+                onClick={async () => {
+                  const ok = await confirm({
+                    title: 'Sair da conta?',
+                    message: 'Tem certeza que deseja sair da sua conta?',
+                    confirmLabel: 'Sim, sair',
+                    variant: 'danger',
+                  });
+                  if (ok) void signOut();
+                }}
                 aria-label="Sair"
                 title={`Sair (${user.email})`}
                 className="p-2 rounded-lg hover:bg-white/15 active:bg-white/25 transition-colors"

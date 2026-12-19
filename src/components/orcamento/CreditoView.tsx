@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useApp } from '../../context/AppContext';
+import { useConfirm } from '../../context/ConfirmContext';
 import {
   addDaysIso,
   buildWhatsappReminderText,
@@ -53,13 +54,13 @@ export function CreditoView({ prefill, onConsumePrefill }: CreditoViewProps) {
     removeCreditAccount,
     showToast,
   } = useApp();
+  const confirm = useConfirm();
 
   const today = getLocalTodayIso();
 
   const [showForm, setShowForm] = useState(Boolean(prefill));
   const [filter, setFilter] = useState<AccountFilter>('open');
   const [expandedId, setExpandedId] = useState<string | null>(null);
-  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   // Form fields
   const [customerName, setCustomerName] = useState('');
@@ -148,6 +149,14 @@ export function CreditoView({ prefill, onConsumePrefill }: CreditoViewProps) {
       showToast('A entrada deve ser menor que o valor total.', 'error');
       return;
     }
+
+    const ok = await confirm({
+      title: 'Salvar parcelamento?',
+      message: `Tem certeza que deseja salvar este parcelamento para ${customerName.trim()}?`,
+      confirmLabel: 'Sim, salvar',
+      variant: 'primary',
+    });
+    if (!ok) return;
 
     setSubmitting(true);
     try {
@@ -318,7 +327,19 @@ export function CreditoView({ prefill, onConsumePrefill }: CreditoViewProps) {
 
                     <button
                       type="button"
-                      onClick={() => void markInstallmentPaid(installment.id, today, true)}
+                      onClick={async () => {
+                        const amountText = formatMoneyByCurrency(
+                          installment.amount,
+                          account.currency
+                        );
+                        const ok = await confirm({
+                          title: 'Confirmar recebimento?',
+                          message: `Tem certeza que deseja receber a parcela ${installment.installmentNumber}/${account.installmentsCount} de ${account.customerName} (${amountText}) e lançar no Caixa?`,
+                          confirmLabel: 'Sim, receber',
+                          variant: 'primary',
+                        });
+                        if (ok) void markInstallmentPaid(installment.id, today, true);
+                      }}
                       className="px-2.5 h-8 rounded-lg bg-[#4A6128] hover:bg-[#3B4E20] text-white text-[11px] font-bold"
                     >
                       Receber
@@ -771,7 +792,19 @@ export function CreditoView({ prefill, onConsumePrefill }: CreditoViewProps) {
                                 </button>
                                 <button
                                   type="button"
-                                  onClick={() => void markInstallmentPaid(inst.id, today, true)}
+                                  onClick={async () => {
+                                    const amountText = formatMoneyByCurrency(
+                                      inst.amount,
+                                      account.currency
+                                    );
+                                    const ok = await confirm({
+                                      title: 'Confirmar recebimento?',
+                                      message: `Tem certeza que deseja receber a parcela ${inst.installmentNumber}/${account.installmentsCount} de ${account.customerName} (${amountText}) e lançar no Caixa?`,
+                                      confirmLabel: 'Sim, receber',
+                                      variant: 'primary',
+                                    });
+                                    if (ok) void markInstallmentPaid(inst.id, today, true);
+                                  }}
                                   className="px-2.5 h-8 rounded-lg bg-[#4A6128] hover:bg-[#3B4E20] text-white text-[11px] font-bold inline-flex items-center gap-1"
                                 >
                                   <CheckCircle2 className="w-3.5 h-3.5" />
@@ -781,7 +814,15 @@ export function CreditoView({ prefill, onConsumePrefill }: CreditoViewProps) {
                             ) : (
                               <button
                                 type="button"
-                                onClick={() => void revertInstallmentPaid(inst.id)}
+                                onClick={async () => {
+                                  const ok = await confirm({
+                                    title: 'Desfazer recebimento?',
+                                    message: `Tem certeza que deseja desfazer o recebimento da parcela ${inst.installmentNumber}/${account.installmentsCount} de ${account.customerName}?`,
+                                    confirmLabel: 'Sim, desfazer',
+                                    variant: 'danger',
+                                  });
+                                  if (ok) void revertInstallmentPaid(inst.id);
+                                }}
                                 className="px-2 py-1 rounded-lg border border-stone-200 text-[10.5px] font-semibold text-stone-600 hover:bg-stone-100 inline-flex items-center gap-1"
                               >
                                 <RotateCcw className="w-3 h-3" />
@@ -794,36 +835,22 @@ export function CreditoView({ prefill, onConsumePrefill }: CreditoViewProps) {
                     })}
 
                     <div className="flex justify-end pt-1">
-                      {confirmDeleteId !== account.id ? (
-                        <button
-                          type="button"
-                          onClick={() => setConfirmDeleteId(account.id)}
-                          className="inline-flex items-center gap-1 text-[11px] font-semibold text-red-700 hover:text-red-900"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                          <span>Excluir parcelamento</span>
-                        </button>
-                      ) : (
-                        <div className="flex items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() => setConfirmDeleteId(null)}
-                            className="px-2.5 py-1 rounded-lg border border-stone-300 bg-white text-[11px] font-semibold"
-                          >
-                            Manter
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              void removeCreditAccount(account.id);
-                              setConfirmDeleteId(null);
-                            }}
-                            className="px-2.5 py-1 rounded-lg bg-red-600 text-white text-[11px] font-bold"
-                          >
-                            Confirmar exclusão
-                          </button>
-                        </div>
-                      )}
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const ok = await confirm({
+                            title: 'Excluir parcelamento?',
+                            message: `Tem certeza que deseja excluir o parcelamento de ${account.customerName}?`,
+                            confirmLabel: 'Sim, excluir',
+                            variant: 'danger',
+                          });
+                          if (ok) void removeCreditAccount(account.id);
+                        }}
+                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-red-700 hover:text-red-900"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>Excluir parcelamento</span>
+                      </button>
                     </div>
                   </div>
                 )}

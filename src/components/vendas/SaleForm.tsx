@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useApp } from '../../context/AppContext';
+import { useConfirm } from '../../context/ConfirmContext';
 import { addDaysIso, formatMoneyByCurrency, generateInstallmentSchedule } from '../../domain/credit';
 import {
   calculateProductPricing,
@@ -58,6 +59,7 @@ export function SaleForm({
   onCancelEdit,
 }: SaleFormProps) {
   const { products, settings, submitSale, editSale, submitCreditAccount, showToast } = useApp();
+  const confirm = useConfirm();
 
   const reservedEditQtyByProduct = useMemo(() => {
     const map = new Map<string, number>();
@@ -353,7 +355,14 @@ export function SaleForm({
     );
   }
 
-  function handleRemoveLine(lineId: string) {
+  async function handleRemoveLine(lineId: string, productName: string) {
+    const ok = await confirm({
+      title: 'Remover item?',
+      message: `Tem certeza que deseja remover "${productName}" do pedido?`,
+      confirmLabel: 'Sim, remover',
+      variant: 'danger',
+    });
+    if (!ok) return;
     setLines((prev) => prev.filter((l) => l.id !== lineId));
   }
 
@@ -573,6 +582,14 @@ export function SaleForm({
             )})`
           : undefined;
 
+      const okCredit = await confirm({
+        title: 'Salvar venda parcelada?',
+        message: `Tem certeza que deseja salvar o parcelamento de ${creditCustomerName.trim()}?`,
+        confirmLabel: 'Sim, salvar',
+        variant: 'primary',
+      });
+      if (!okCredit) return;
+
       setSubmitting(true);
       try {
         await submitCreditAccount({
@@ -652,6 +669,32 @@ export function SaleForm({
           : null
         : singleSummary.usedRate;
 
+    const okSale = await confirm(
+      editingSale
+        ? {
+            title: 'Salvar alterações da venda?',
+            message:
+              'Tem certeza que deseja salvar as alterações? O estoque e o Caixa serão recalculados.',
+            confirmLabel: 'Sim, salvar',
+            variant: 'primary',
+          }
+        : saleType === 'raffle'
+          ? {
+              title: 'Registrar sorteio?',
+              message:
+                'Tem certeza que deseja registrar este kit/sorteio e dar baixa no estoque?',
+              confirmLabel: 'Sim, registrar',
+              variant: 'primary',
+            }
+          : {
+              title: 'Registrar venda?',
+              message: 'Tem certeza que deseja registrar esta venda e dar baixa no estoque?',
+              confirmLabel: 'Sim, registrar',
+              variant: 'primary',
+            }
+    );
+    if (!okSale) return;
+
     setSubmitting(true);
     const salePayload = {
       saleDate,
@@ -730,7 +773,15 @@ export function SaleForm({
           {onCancelEdit && (
             <button
               type="button"
-              onClick={() => {
+              onClick={async () => {
+                const ok = await confirm({
+                  title: 'Cancelar edição?',
+                  message:
+                    'Tem certeza que deseja cancelar a edição desta venda? As alterações não salvas serão perdidas.',
+                  confirmLabel: 'Sim, cancelar',
+                  variant: 'danger',
+                });
+                if (!ok) return;
                 setLines([]);
                 setTitle('');
                 setDirectPygRaw('');
@@ -964,7 +1015,7 @@ export function SaleForm({
 
               <button
                 type="button"
-                onClick={() => handleRemoveLine(line.id)}
+                onClick={() => void handleRemoveLine(line.id, line.product.name)}
                 aria-label={`Remover ${line.product.name}`}
                 className="p-1.5 rounded-lg text-stone-400 hover:text-red-600 hover:bg-red-50"
               >

@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { useMemo, useState, type FormEvent } from 'react';
 import { useApp } from '../../context/AppContext';
+import { useConfirm } from '../../context/ConfirmContext';
 import {
   calculateCashBalances,
   calculateImpliedRate,
@@ -76,6 +77,7 @@ export function CaixaTab() {
     removeSale,
     showToast,
   } = useApp();
+  const confirm = useConfirm();
 
   const [actionMode, setActionMode] = useState<ActionMode>('exchange');
   const [historyFilter, setHistoryFilter] = useState<HistoryFilter>('all');
@@ -96,8 +98,7 @@ export function CaixaTab() {
   const [manualDesc, setManualDesc] = useState('');
   const [submittingManual, setSubmittingManual] = useState(false);
 
-  // Delete confirmation state
-  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  // Delete state
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
   const balances = useMemo(() => calculateCashBalances(cashMovements), [cashMovements]);
@@ -125,6 +126,14 @@ export function CaixaTab() {
       showToast('Informe os dois valores (em Gs. e em R$) maiores que zero.', 'error');
       return;
     }
+
+    const ok = await confirm({
+      title: 'Registrar conversão?',
+      message: 'Tem certeza que deseja registrar esta conversão de câmbio no Caixa?',
+      confirmLabel: 'Sim, registrar',
+      variant: 'primary',
+    });
+    if (!ok) return;
 
     setSubmittingExchange(true);
     try {
@@ -157,6 +166,14 @@ export function CaixaTab() {
       return;
     }
 
+    const ok = await confirm({
+      title: 'Registrar lançamento?',
+      message: 'Tem certeza que deseja registrar esta entrada/retirada manual no Caixa?',
+      confirmLabel: 'Sim, registrar',
+      variant: 'primary',
+    });
+    if (!ok) return;
+
     setSubmittingManual(true);
     try {
       await submitManualCashMovement({
@@ -181,15 +198,34 @@ export function CaixaTab() {
     id: string;
     movementType: CashMovementType;
     saleId?: string | null;
+    description: string;
   }) {
+    const isLinkedSale = mov.movementType === 'sale_in' && Boolean(mov.saleId);
+    const ok = await confirm(
+      isLinkedSale
+        ? {
+            title: 'Estornar venda?',
+            message:
+              'Tem certeza que deseja estornar esta venda? O estoque e o Caixa serão revertidos.',
+            confirmLabel: 'Sim, estornar',
+            variant: 'danger',
+          }
+        : {
+            title: 'Excluir movimentação?',
+            message: `Tem certeza que deseja excluir "${mov.description}" do Caixa?`,
+            confirmLabel: 'Sim, excluir',
+            variant: 'danger',
+          }
+    );
+    if (!ok) return;
+
     setDeletingId(mov.id);
     try {
-      if (mov.movementType === 'sale_in' && mov.saleId) {
+      if (isLinkedSale && mov.saleId) {
         await removeSale(mov.saleId);
       } else {
         await removeCashMovement(mov.id);
       }
-      setConfirmDeleteId(null);
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Erro ao excluir movimentação.', 'error');
     } finally {
@@ -627,38 +663,21 @@ export function CaixaTab() {
 
                       {canDelete && (
                         <div className="shrink-0">
-                          {confirmDeleteId !== mov.id ? (
-                            <button
-                              type="button"
-                              onClick={() => setConfirmDeleteId(mov.id)}
-                              className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-stone-500 hover:text-red-700"
-                            >
-                              <Trash2 className="w-3 h-3" />
-                              <span>{isLinkedSale ? 'Estornar venda' : 'Excluir'}</span>
-                            </button>
-                          ) : (
-                            <div className="flex items-center gap-2">
-                              <button
-                                type="button"
-                                onClick={() => setConfirmDeleteId(null)}
-                                className="text-[10.5px] font-semibold text-stone-600 px-2 py-0.5 rounded border border-stone-200"
-                              >
-                                Cancelar
-                              </button>
-                              <button
-                                type="button"
-                                disabled={deletingId === mov.id}
-                                onClick={() => void handleDeleteMovement(mov)}
-                                className="text-[10.5px] font-bold text-white bg-red-600 px-2 py-0.5 rounded disabled:opacity-50"
-                              >
-                                {deletingId === mov.id
-                                  ? 'Estornando...'
-                                  : isLinkedSale
-                                    ? 'Confirmar estorno'
-                                    : 'Confirmar'}
-                              </button>
-                            </div>
-                          )}
+                          <button
+                            type="button"
+                            disabled={deletingId === mov.id}
+                            onClick={() => void handleDeleteMovement(mov)}
+                            className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-stone-500 hover:text-red-700 disabled:opacity-50"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                            <span>
+                              {deletingId === mov.id
+                                ? 'Estornando...'
+                                : isLinkedSale
+                                  ? 'Estornar venda'
+                                  : 'Excluir'}
+                            </span>
+                          </button>
                         </div>
                       )}
                     </div>

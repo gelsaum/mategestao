@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useApp } from '../../context/AppContext';
+import { useConfirm } from '../../context/ConfirmContext';
 import { buildWhatsappQuoteText } from '../../domain/credit';
 import {
   calculateProductPricing,
@@ -69,6 +70,7 @@ export function OrcamentoView({ onSendToSale }: OrcamentoViewProps) {
     saveProductDefaultProfit,
     showToast,
   } = useApp();
+  const confirm = useConfirm();
 
   const [profitRaw, setProfitRaw] = useState(String(settings.profitPercent));
   const [pricingMode, setPricingMode] = useState<PricingMode>(settings.pricingMode);
@@ -282,7 +284,14 @@ export function OrcamentoView({ onSendToSale }: OrcamentoViewProps) {
     setQtyRaw('1');
   }
 
-  function handleRemoveLine(id: string) {
+  async function handleRemoveLine(id: string, productName: string) {
+    const ok = await confirm({
+      title: 'Remover item?',
+      message: `Tem certeza que deseja remover "${productName}" do orçamento?`,
+      confirmLabel: 'Sim, remover',
+      variant: 'danger',
+    });
+    if (!ok) return;
     setQuoteLines((prev) => prev.filter((l) => l.id !== id));
   }
 
@@ -362,6 +371,14 @@ export function OrcamentoView({ onSendToSale }: OrcamentoViewProps) {
       showToast('Selecione ou adicione ao menos um produto.', 'error');
       return;
     }
+
+    const ok = await confirm({
+      title: 'Salvar orçamento?',
+      message: 'Tem certeza que deseja salvar este orçamento?',
+      confirmLabel: 'Sim, salvar',
+      variant: 'primary',
+    });
+    if (!ok) return;
 
     setSavingQuote(true);
     try {
@@ -651,6 +668,13 @@ export function OrcamentoView({ onSendToSale }: OrcamentoViewProps) {
                   type="button"
                   disabled={isInvalidMargin || savingProductProfit}
                   onClick={async () => {
+                    const ok = await confirm({
+                      title: 'Salvar % no produto?',
+                      message: `Tem certeza que deseja definir +${localSettings.profitPercent}% como lucro fixo de "${previewProduct.name}"?`,
+                      confirmLabel: 'Sim, salvar',
+                      variant: 'primary',
+                    });
+                    if (!ok) return;
                     setSavingProductProfit(true);
                     try {
                       await saveProductDefaultProfit(
@@ -732,7 +756,15 @@ export function OrcamentoView({ onSendToSale }: OrcamentoViewProps) {
             </h3>
             <button
               type="button"
-              onClick={() => setQuoteLines([])}
+              onClick={async () => {
+                const ok = await confirm({
+                  title: 'Limpar lista do orçamento?',
+                  message: 'Tem certeza que deseja remover todos os itens da lista do orçamento?',
+                  confirmLabel: 'Sim, limpar',
+                  variant: 'danger',
+                });
+                if (ok) setQuoteLines([]);
+              }}
               className="text-[11px] font-semibold text-stone-500 hover:text-red-700"
             >
               Limpar lista
@@ -773,7 +805,7 @@ export function OrcamentoView({ onSendToSale }: OrcamentoViewProps) {
                   </span>
                   <button
                     type="button"
-                    onClick={() => handleRemoveLine(line.id)}
+                    onClick={() => void handleRemoveLine(line.id, line.product.name)}
                     aria-label={`Remover ${line.product.name}`}
                     className="p-1 rounded-lg text-stone-400 hover:text-red-600"
                   >
@@ -994,7 +1026,16 @@ export function OrcamentoView({ onSendToSale }: OrcamentoViewProps) {
 
                   <button
                     type="button"
-                    onClick={() => void removeSavedQuote(quote.id)}
+                    onClick={async () => {
+                      const label = quote.customerName || 'Orçamento salvo';
+                      const ok = await confirm({
+                        title: 'Excluir orçamento?',
+                        message: `Tem certeza que deseja excluir o orçamento "${label}"?`,
+                        confirmLabel: 'Sim, excluir',
+                        variant: 'danger',
+                      });
+                      if (ok) void removeSavedQuote(quote.id);
+                    }}
                     aria-label={`Excluir orçamento ${quote.customerName || 'salvo'}`}
                     className="col-span-1 h-9 rounded-xl border border-stone-200 text-stone-400 hover:text-red-600 hover:bg-red-50 flex items-center justify-center"
                   >

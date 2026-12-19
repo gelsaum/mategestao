@@ -1,5 +1,6 @@
 import { ChevronDown, ChevronUp, Pencil, RotateCcw, ShoppingCart, Ticket } from 'lucide-react';
 import { useState } from 'react';
+import { useConfirm } from '../../context/ConfirmContext';
 import { formatBrl, formatGs, formatRate } from '../../domain/pricing';
 import type { Sale } from '../../types/domain';
 
@@ -16,19 +17,25 @@ function formatDatePt(iso: string): string {
 }
 
 export function SaleHistoryCard({ sale, onEdit, onDelete }: SaleHistoryCardProps) {
+  const confirm = useConfirm();
   const [expanded, setExpanded] = useState(false);
-  const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
   const isRaffle = sale.saleType === 'raffle';
 
   async function handleConfirmDelete() {
+    const ok = await confirm({
+      title: 'Cancelar e estornar venda?',
+      message: 'Tem certeza que deseja cancelar esta venda e estornar o estoque e o Caixa?',
+      confirmLabel: 'Sim, estornar',
+      variant: 'danger',
+    });
+    if (!ok) return;
     setDeleting(true);
     try {
       await onDelete(sale.id);
     } finally {
       setDeleting(false);
-      setConfirmingDelete(false);
     }
   }
 
@@ -157,7 +164,7 @@ export function SaleHistoryCard({ sale, onEdit, onDelete }: SaleHistoryCardProps
           </div>
 
           <div className="pt-1 flex items-center justify-between gap-2 flex-wrap">
-            {onEdit && !confirmingDelete ? (
+            {onEdit ? (
               <button
                 type="button"
                 onClick={() => onEdit(sale)}
@@ -169,35 +176,15 @@ export function SaleHistoryCard({ sale, onEdit, onDelete }: SaleHistoryCardProps
             ) : (
               <span />
             )}
-            {!confirmingDelete ? (
-              <button
-                type="button"
-                onClick={() => setConfirmingDelete(true)}
-                className="inline-flex items-center gap-1.5 text-[11px] font-bold text-red-700 hover:text-red-900 px-2.5 py-1.5 rounded-lg hover:bg-red-50 transition-colors"
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-                <span>Cancelar e estornar estoque</span>
-              </button>
-            ) : (
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setConfirmingDelete(false)}
-                  disabled={deleting}
-                  className="px-2.5 py-1 rounded-lg border border-stone-300 bg-white text-[11px] font-semibold text-stone-700"
-                >
-                  Manter
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void handleConfirmDelete()}
-                  disabled={deleting}
-                  className="px-2.5 py-1 rounded-lg bg-red-600 text-white text-[11px] font-bold disabled:opacity-50"
-                >
-                  {deleting ? 'Estornando...' : 'Confirmar estorno'}
-                </button>
-              </div>
-            )}
+            <button
+              type="button"
+              onClick={() => void handleConfirmDelete()}
+              disabled={deleting}
+              className="inline-flex items-center gap-1.5 text-[11px] font-bold text-red-700 hover:text-red-900 px-2.5 py-1.5 rounded-lg hover:bg-red-50 transition-colors disabled:opacity-50"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>{deleting ? 'Estornando...' : 'Cancelar e estornar estoque'}</span>
+            </button>
           </div>
         </div>
       )}

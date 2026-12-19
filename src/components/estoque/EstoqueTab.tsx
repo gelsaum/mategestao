@@ -1,6 +1,7 @@
 import { Camera, Package, Pencil, Percent, Search, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useApp } from '../../context/AppContext';
+import { useConfirm } from '../../context/ConfirmContext';
 import {
   buildProductAverageCostBrlMap,
   formatBrl,
@@ -17,6 +18,7 @@ type StockFilter = 'all' | 'in_stock' | 'zero';
 export function EstoqueTab() {
   const { products, purchaseOrders, settings, saveProductDefaultProfit, renameProduct, showToast } =
     useApp();
+  const confirm = useConfirm();
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<StockFilter>('all');
   const [photoModalProductId, setPhotoModalProductId] = useState<string | null>(null);
@@ -27,11 +29,18 @@ export function EstoqueTab() {
   const [nameDraft, setNameDraft] = useState('');
   const [savingNameId, setSavingNameId] = useState<string | null>(null);
 
-  async function handleSaveName(productId: string) {
+  async function handleSaveName(productId: string, oldName: string) {
     if (!nameDraft.trim()) {
       showToast('Informe um nome válido para o produto.', 'error');
       return;
     }
+    const ok = await confirm({
+      title: 'Salvar novo nome?',
+      message: `Tem certeza que deseja renomear "${oldName}" para "${nameDraft.trim()}"?`,
+      confirmLabel: 'Sim, salvar',
+      variant: 'primary',
+    });
+    if (!ok) return;
     setSavingNameId(productId);
     try {
       await renameProduct(productId, nameDraft);
@@ -194,7 +203,7 @@ export function EstoqueTab() {
                             onKeyDown={(e) => {
                               if (e.key === 'Enter') {
                                 e.preventDefault();
-                                void handleSaveName(product.id);
+                                void handleSaveName(product.id, product.name);
                               } else if (e.key === 'Escape') {
                                 setEditingNameProductId(null);
                               }
@@ -205,7 +214,7 @@ export function EstoqueTab() {
                             <button
                               type="button"
                               disabled={savingNameId === product.id}
-                              onClick={() => void handleSaveName(product.id)}
+                              onClick={() => void handleSaveName(product.id, product.name)}
                               className="h-7 px-2.5 rounded-lg bg-[#4A6128] hover:bg-[#3B4E20] text-white text-[10.5px] font-bold disabled:opacity-50"
                             >
                               {savingNameId === product.id ? 'Salvando...' : 'Salvar nome'}
@@ -322,6 +331,13 @@ export function EstoqueTab() {
                               showToast('Informe uma porcentagem válida entre 0 e 999%.', 'error');
                               return;
                             }
+                            const ok = await confirm({
+                              title: 'Salvar % de lucro?',
+                              message: `Tem certeza que deseja definir +${parsed}% como lucro fixo de "${product.name}"?`,
+                              confirmLabel: 'Sim, salvar',
+                              variant: 'primary',
+                            });
+                            if (!ok) return;
                             setSavingProfitId(product.id);
                             try {
                               await saveProductDefaultProfit(product.id, parsed);
@@ -344,6 +360,13 @@ export function EstoqueTab() {
                             type="button"
                             disabled={savingProfitId === product.id}
                             onClick={async () => {
+                              const ok = await confirm({
+                                title: 'Voltar para % padrão?',
+                                message: `Tem certeza que deseja remover o lucro fixo de "${product.name}" e usar a Config global?`,
+                                confirmLabel: 'Sim, usar Config',
+                                variant: 'danger',
+                              });
+                              if (!ok) return;
                               setSavingProfitId(product.id);
                               try {
                                 await saveProductDefaultProfit(product.id, null);
