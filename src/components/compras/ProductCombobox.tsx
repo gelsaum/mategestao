@@ -112,7 +112,7 @@ export function ProductCombobox({
               <span className="text-[11px] font-medium text-stone-500 shrink-0 tabular-nums">
                 Saldo: {product.stockQty}
                 {(avgCostBrlByProduct?.get(product.id) ?? 0) > 0
-                  ? ` · Méd: ${formatBrl(avgCostBrlByProduct!.get(product.id)!)}`
+                  ? ` · Méd s/ frete: ${formatBrl(avgCostBrlByProduct!.get(product.id)!)}`
                   : ''}
               </span>
             </button>

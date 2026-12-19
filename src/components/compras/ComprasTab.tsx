@@ -96,7 +96,7 @@ export function ComprasTab() {
   );
 
   const avgCostBrlByProduct = useMemo(
-    () => buildProductAverageCostBrlMap(products, purchaseOrders),
+    () => buildProductAverageCostBrlMap(products, purchaseOrders, { includeFreight: false }),
     [products, purchaseOrders]
   );
 

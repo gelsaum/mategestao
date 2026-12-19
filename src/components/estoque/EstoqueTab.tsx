@@ -57,8 +57,13 @@ export function EstoqueTab() {
     [products, photoModalProductId]
   );
 
-  const avgCostBrlByProduct = useMemo(
-    () => buildProductAverageCostBrlMap(products, purchaseOrders),
+  const avgCostNoFreightBrlByProduct = useMemo(
+    () => buildProductAverageCostBrlMap(products, purchaseOrders, { includeFreight: false }),
+    [products, purchaseOrders]
+  );
+
+  const avgCostWithFreightBrlByProduct = useMemo(
+    () => buildProductAverageCostBrlMap(products, purchaseOrders, { includeFreight: true }),
     [products, purchaseOrders]
   );
 
@@ -279,11 +284,18 @@ export function EstoqueTab() {
                     <span className="text-lg font-extrabold text-[#4A6128] tabular-nums leading-tight">
                       {formatGs(product.realUnitCostPyg)}
                     </span>
-                    {(avgCostBrlByProduct.get(product.id) ?? 0) > 0 && (
-                      <span className="block text-[11px] font-bold text-stone-600 tabular-nums mt-0.5">
-                        Média: {formatBrl(avgCostBrlByProduct.get(product.id)!)}
-                      </span>
-                    )}
+                    {(avgCostNoFreightBrlByProduct.get(product.id) ?? 0) > 0 && (() => {
+                      const noFreight = avgCostNoFreightBrlByProduct.get(product.id)!;
+                      const withFreight = avgCostWithFreightBrlByProduct.get(product.id) ?? 0;
+                      return (
+                        <span className="block text-[11px] font-bold text-stone-600 tabular-nums mt-0.5">
+                          Média s/ frete: {formatBrl(noFreight)}
+                          {withFreight > 0 && withFreight !== noFreight
+                            ? ` · c/ frete: ${formatBrl(withFreight)}`
+                            : ''}
+                        </span>
+                      );
+                    })()}
                   </div>
 
                   <div className="text-right">

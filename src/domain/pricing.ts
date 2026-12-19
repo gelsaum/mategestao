@@ -268,13 +268,15 @@ export function calculateWeightedAverageCost(
 }
 
 /**
- * Computes each product's weighted-average unit cost in BRL (including allocated freight)
+ * Computes each product's weighted-average unit cost in BRL (optionally including allocated freight)
  * from purchase history, using remaining stock quantity (or latest cost if stock is 0).
  */
 export function buildProductAverageCostBrlMap(
   products: Array<Pick<Product, 'id' | 'stockQty'>>,
-  purchaseOrders: PurchaseOrder[]
+  purchaseOrders: PurchaseOrder[],
+  options?: { includeFreight?: boolean }
 ): Map<string, number> {
+  const includeFreight = options?.includeFreight ?? true;
   const sortedOrders = [...purchaseOrders].sort((a, b) => {
     const byDate = b.purchaseDate.localeCompare(a.purchaseDate);
     return byDate !== 0 ? byDate : b.createdAt.localeCompare(a.createdAt);
@@ -284,8 +286,9 @@ export function buildProductAverageCostBrlMap(
   for (const order of sortedOrders) {
     for (const item of order.items) {
       if (item.quantity <= 0) continue;
-      const unitCostBrl =
-        (item.unitPriceBrl * item.quantity + item.allocatedFreightBrl) / item.quantity;
+      const unitCostBrl = includeFreight
+        ? (item.unitPriceBrl * item.quantity + item.allocatedFreightBrl) / item.quantity
+        : item.unitPriceBrl;
       const list = entriesByProduct.get(item.productId) ?? [];
       list.push({ qty: item.quantity, unitCostBrl });
       entriesByProduct.set(item.productId, list);
